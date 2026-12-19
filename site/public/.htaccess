@@ -1,0 +1,6 @@
+# A real file that exists (css, js, image) is served as it is.
+# Anything else goes to index.php, which is our router.
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule ^ - [L]
+RewriteRule ^ index.php [L]

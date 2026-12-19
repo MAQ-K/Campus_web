@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 8: Home · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 8: Home</h1>
+    <p class="muted">The first page after sign-in: what needs your attention.</p>
+    <div class="callout callout-warn later"><strong>Changed later:</strong> Step 15 redesigned Home (full-screen picture, three boxes). Only tasks of active, not archived projects count as deadlines (Step 14). See <a href="walk-02-home.html">the Home walkthrough</a>.</div>
+    <h2>Four boxes</h2>
+    <table class="table">
+      <tr><th>Your open tasks</th><td>Tasks assigned to you that are not done.</td></tr>
+      <tr><th>Coming up</th><td>Team deadlines in the next 14 days, plus overdue tasks.</td></tr>
+      <tr><th>Active projects</th><td>With a progress bar.</td></tr>
+      <tr><th>Courses</th><td>Links to each course.</td></tr>
+    </table>
+    <h2>upcoming(): two tables in one list</h2>
+<pre><code>SELECT ... FROM course_items ...
+UNION ALL
+SELECT ... FROM tasks ...
+ORDER BY due_at</code></pre>
+    <p><code>UNION ALL</code> puts the rows of two queries under each other. Both must return the same columns in the same order.
+      The function is also used by the Manager dashboard, so the rule for "what is due" exists once.</p>
+    <p>A task can be overdue because it has a "done" state. A course item has none, so it simply leaves the list after its date.</p>
+    <h2>Questions you might be asked</h2>
+    <details><summary>Where is the data limited to our team?</summary><p>Every query has <code>workspace_id = ?</code>.</p></details>
+    <details><summary>Why is there a deadlines.php view?</summary><p>Two pages show the same list. A shared view avoids writing it twice.</p></details>
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

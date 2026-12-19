@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walkthrough: security, all in one place · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Walkthrough: security, all in one place</h1>
+    <p class="muted">Every protection in the site, where it is in the code, and how to show it working in the discussion.</p>
+
+    <table class="table"><tr><th>Threat</th><th>What stops it</th><th>Show it</th></tr><tr><td>SQL injection</td><td>Prepared statements with <code>?</code> everywhere; <code>ATTR_EMULATE_PREPARES =&gt; false</code> (the database fills the <code>?</code>)</td><td>Search for <code>' OR 1=1 --</code>: nothing special happens.</td></tr><tr><td>XSS</td><td><code>e()</code> on every printed value; <code>linked()</code> escapes first; CSP header allows scripts only from our site; uploaded HTML opens in a sandbox</td><td>Add an item titled <code>&lt;b&gt;hi&lt;/b&gt;</code>: it shows the brackets.</td></tr><tr><td>CSRF</td><td>A random token in every form (<code>csrf_field()</code>), checked first in every POST (<code>verify_csrf()</code>)</td><td>In F12, delete the hidden <code>_token</code> and submit: "This form has expired" (403).</td></tr><tr><td>Passwords</td><td><code>password_hash()</code> / <code>password_verify()</code>; 8-72 characters; current password needed to change it</td><td>phpMyAdmin &rarr; users: only <code>$2y$...</code> hashes.</td></tr><tr><td>Guessing passwords</td><td><code>login_attempts</code>: 5 per email per computer, 20 per computer, in 15 min</td><td>Type a wrong password 5 times.</td></tr><tr><td>Session theft / fixation</td><td>New session id at sign-in and password change; cookie <code>httponly</code>, <code>SameSite=Lax</code>; strict session mode</td><td>-</td></tr><tr><td>Access by role</td><td><code>require_role()</code> and <code>can_*()</code> on the server; the same functions decide which buttons are shown</td><td>As a member, open <code>/manage</code>: 403.</td></tr><tr><td>Other teams</td><td><code>workspace_id = ?</code> in every query; another team's id gives 404</td><td>Tests: "another team gets 404".</td></tr><tr><td>Forged form values</td><td>Server checks every value again: people from your team, a phase of this project, real dates, allowed lists, http(s) links</td><td>Tests send forged ids.</td></tr><tr><td>Uploads</td><td>Allowed extensions, 20 MB, random names, stored outside <code>public/</code>, sent only to the team, type from our list, HTML sandboxed; photos checked by content</td><td>Upload <code>test.php</code>: refused.</td></tr><tr><td>Private files</td><td><code>.htaccess</code> sends everything into <code>public/</code></td><td>Open <code>/campus-web/site/.env</code>: Page not found.</td></tr><tr><td>Error details</td><td>With <code>APP_DEBUG = false</code> a calm page; details only in <code>storage/logs/php-error.log</code></td><td>-</td></tr><tr><td>Clickjacking</td><td><code>X-Frame-Options: DENY</code>, <code>frame-ancestors 'none'</code></td><td>-</td></tr><tr><td>Invitation links</td><td>Random 64-character token, only the hash stored, single use, 7 days</td><td>-</td></tr></table>
+    <h2>The security headers</h2>
+    <figure class="code"><figcaption>app/bootstrap.php</figcaption><pre><code>    header(&#x27;X-Frame-Options: DENY&#x27;);              // nobody can put our pages inside their &lt;iframe&gt;
+    header(&#x27;X-Content-Type-Options: nosniff&#x27;);    // the browser must trust the file type we send
+    header(&#x27;Referrer-Policy: same-origin&#x27;);
+    header(&quot;Content-Security-Policy: default-src &#x27;self&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com; &quot;
+        . &quot;font-src https://fonts.gstatic.com; img-src &#x27;self&#x27; data:; script-src &#x27;self&#x27;; frame-ancestors &#x27;none&#x27;&quot;);
+    ini_set(&#x27;session.use_strict_mode&#x27;, &#x27;1&#x27;);
+    session_set_cookie_params([&#x27;path&#x27; =&gt; BASE . &#x27;/&#x27;, &#x27;httponly&#x27; =&gt; true, &#x27;samesite&#x27; =&gt; &#x27;Lax&#x27;,
+                               &#x27;secure&#x27; =&gt; !empty($_SERVER[&#x27;HTTPS&#x27;])]);
+    session_start();                              // gives us $_SESSION (who is signed in, flash messages)</code></pre></figure>
+    <h2>Validation: browser AND server</h2>
+    <p>Forms have <code>required</code>, <code>maxlength</code>, <code>type="email"</code>, <code>type="date"</code>: they help the user.
+      But the browser can be skipped (F12, or a script), so every <code>..._input()</code> function checks everything again on the server.
+      The server check is the one that counts.</p>
+    <h2>Questions you might be asked</h2>
+    <details><summary>What is the difference between 403 and 404 here?</summary><p>403: you are in the team but your role may not do this. 404: the thing does not exist <em>for you</em> (including another team's data, so they cannot even tell it exists).</p></details><details><summary>Is the site safe against everything?</summary><p>No site is. We cover the common risks (the OWASP top ones for a site like this). Known limits: no HTTPS on localhost (needed on a real server), no email verification.</p></details><details><summary>Why not just hide the buttons?</summary><p>Anyone can send a request without the page (F12, curl, our own tests). The server must check every request.</p></details>
+
+    <nav class="pager"><a href="walk-11-database.html">&larr; Walkthrough: the database</a><a href="index.html">All pages</a><a href="walk-13-front-end.html">Walkthrough: the look, the layout and the little JavaScript &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

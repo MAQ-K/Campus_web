@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 15: The Campus design system · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 15: The Campus design system</h1>
+    <p class="muted">The site now looks like the original Campus. Only the look changed: same pages, same database, same tests.</p>
+
+    <h2>What a design system is</h2>
+    <p>A set of rules and ready-made pieces that every page is built from: the colours, the spacing, and components like a
+      button, a card or the top bar. Because every page uses the same pieces, the site looks like one product, and a change
+      in one place changes it everywhere.</p>
+
+    <h2>Three style files, loaded in this order</h2>
+    <table class="table">
+      <tr><th><code>ds/tokens.css</code></th><td>Only variables: every colour, space, corner and shadow. For example
+        <code>--action</code> is the red of the main buttons. Change a value here and the whole site follows.</td></tr>
+      <tr><th><code>ds/campus.css</code></th><td>The components, copied from Campus: <code>cp-btn</code>, <code>cp-card</code>,
+        <code>cp-topbar</code>, <code>cp-badge</code>, <code>cp-navbox</code>... They only use the variables.</td></tr>
+      <tr><th><code>app.css</code></th><td>How OUR pages put the components together: the Home hero, the header band of a
+        course or project, rows, forms, tables, the Manage page.</td></tr>
+    </table>
+    <p>Rule: a page never writes a colour like <code>#8f1420</code>. It writes <code>var(--action)</code>.</p>
+
+    <h2>Small helpers in bootstrap.php</h2>
+    <ul>
+      <li><code>icon('clock')</code> prints a small line drawing (SVG). It takes the text colour, and screen readers skip it,
+        because the words next to it say the same thing.</li>
+      <li><code>due_label()</code> prints "Due Mon 3 Dec, 14:00", or a red "Overdue · ..." with the alert icon.
+        Red is never the only sign: there is always the word and the icon (some people cannot see red).</li>
+      <li><code>avatar()</code> now prints two initials ("MA") when someone has no picture.</li>
+    </ul>
+
+    <h2>The pages</h2>
+    <ul>
+      <li><strong>Home</strong>: the full-screen picture with "Build Something Big", your open tasks, and three boxes that jump
+        down to Projects, Courses and Deadlines.</li>
+      <li><strong>Course and Project</strong>: the title sits on the hero picture (the "band").</li>
+      <li><strong>Project tasks</strong>: one column per person. Your column is first and has a red outline, and only your
+        column has tick buttons, because only the assigned person ticks a task. The server checks that too (<code>can_tick</code>).</li>
+      <li><strong>Sign in</strong>: a card over the picture.</li>
+    </ul>
+
+    <h2>The little JavaScript</h2>
+    <p>The site still works with JavaScript off. <code>app.js</code> only: asks "are you sure?" before deleting, closes the
+      account menu when you click elsewhere, copies the invitation link, and makes the Home bar solid once you scroll.</p>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>Why copy the design instead of writing new CSS?</summary><p>Campus already has a tested, consistent
+      design system. Reusing it is faster and keeps both projects looking like one product. Campus is created by MA.ALQERSH.</p></details>
+    <details><summary>How does the account menu open without JavaScript?</summary><p>It is a <code>&lt;details&gt;</code> element:
+      the browser opens and closes it on click by itself.</p></details>
+    <details><summary>Is it responsive?</summary><p>Yes. Grids drop from three columns to two to one, the top bar tabs move
+      to their own line, and every button is at least 44 px tall so it is easy to tap. We checked it at 390 px wide.</p></details>
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

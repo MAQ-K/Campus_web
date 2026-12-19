@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walkthrough: the database · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Walkthrough: the database</h1>
+    <p class="muted">All 17 tables, their keys and relations, and how migrations build them.</p>
+
+    <p>Open the <strong>final ERD</strong> (Phase 2 report, or <code>diagrams/05_final_erd.png</code>) next to this page.</p>
+    <h2>The 17 tables in 5 groups</h2>
+    <table class="table"><tr><th>People and teams</th><td><code>users</code>, <code>workspaces</code>, <code>workspace_members</code> (role), <code>invitations</code>, <code>login_attempts</code></td></tr><tr><th>Courses</th><td><code>courses</code>, <code>course_items</code>, <code>item_files</code></td></tr><tr><th>Projects</th><td><code>projects</code>, <code>project_members</code>, <code>phases</code>, <code>project_requirements</code>, <code>project_materials</code></td></tr><tr><th>Tasks</th><td><code>tasks</code>, <code>checklist_items</code>, <code>task_comments</code></td></tr><tr><th>Managers</th><td><code>manager_notes</code></td></tr></table>
+    <h2>The relations to know by heart</h2>
+    <table class="table"><tr><th>Between</th><th>Kind</th><th>How</th></tr><tr><td>users &harr; workspaces</td><td>many-to-many</td><td><code>workspace_members</code> (key = workspace_id + user_id), with the role</td></tr><tr><td>projects &harr; users (team)</td><td>many-to-many</td><td><code>project_members</code> (key = project_id + user_id)</td></tr><tr><td>courses &rarr; course_items &rarr; item_files</td><td>one-to-many, twice</td><td>foreign keys, ON DELETE CASCADE</td></tr><tr><td>projects &rarr; tasks / phases / requirements / materials</td><td>one-to-many</td><td>ON DELETE CASCADE</td></tr><tr><td>tasks &rarr; checklist_items / task_comments</td><td>one-to-many</td><td>ON DELETE CASCADE</td></tr><tr><td>phases &rarr; tasks</td><td>one-to-many, optional</td><td><code>tasks.phase_id</code> ON DELETE SET NULL</td></tr><tr><td>users &rarr; tasks (assignee)</td><td>one-to-many, optional</td><td><code>tasks.assignee_id</code> ON DELETE SET NULL</td></tr><tr><td>every content table &rarr; workspaces</td><td>one-to-many</td><td><code>workspace_id</code>: the team wall</td></tr><tr><td>created_by</td><td>who made a row</td><td>ON DELETE SET NULL (the work stays if an account is deleted)</td></tr></table>
+    <h2>Read one migration</h2>
+    <figure class="code"><figcaption>database/migrations/014_create_project_members.sql</figcaption><pre><code>-- Who is on a project&#x27;s team (a project usually has only some of the workspace&#x27;s people).
+-- One row per person per project; the pair is the key, so nobody is on a team twice.
+CREATE TABLE project_members (
+    project_id INT UNSIGNED NOT NULL,
+    user_id    INT UNSIGNED NOT NULL,
+    PRIMARY KEY (project_id, user_id),
+    FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id)    REFERENCES users(id)    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+</code></pre></figure>
+    <figure class="code"><figcaption>database/migrations/016_create_phases.sql</figcaption><pre><code>-- The steps of a project&#x27;s plan (Requirements, Design, Build...). position = the order, 1 first.
+CREATE TABLE phases (
+    id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    workspace_id INT UNSIGNED NOT NULL,
+    project_id   INT UNSIGNED NOT NULL,
+    position     SMALLINT UNSIGNED NOT NULL,
+    name         VARCHAR(150) NOT NULL,
+    goal         TEXT NOT NULL,
+    starts_on    DATE NULL,
+    ends_on      DATE NULL,
+    status       ENUM(&#x27;not_started&#x27;, &#x27;in_progress&#x27;, &#x27;done&#x27;) NOT NULL DEFAULT &#x27;not_started&#x27;,
+    created_by   INT UNSIGNED NULL,
+    FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+    FOREIGN KEY (project_id)   REFERENCES projects(id)   ON DELETE CASCADE,
+    FOREIGN KEY (created_by)   REFERENCES users(id)      ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+</code></pre></figure>
+    <h2>Data types we use</h2>
+    <table class="table"><tr><th><code>INT UNSIGNED AUTO_INCREMENT</code></th><td>ids: whole numbers, never negative, counted up by the database</td></tr><tr><th><code>VARCHAR(n)</code></th><td>short text with a maximum length (the same limits as our validation)</td></tr><tr><th><code>TEXT</code></th><td>long text (notes, descriptions)</td></tr><tr><th><code>ENUM(...)</code></th><td>one value from a fixed list (role, status, type, priority)</td></tr><tr><th><code>DATE</code> / <code>DATETIME</code></th><td>a day / a day and a time; <code>NULL</code> = no date</td></tr><tr><th><code>TINYINT(1)</code></th><td>yes/no (0 or 1): <code>is_done</code></td></tr><tr><th><code>utf8mb4</code></th><td>every language and emoji</td></tr><tr><th><code>InnoDB</code></th><td>the engine that enforces foreign keys and transactions</td></tr></table>
+    <h2>Migrations: how the database is built</h2>
+    <table class="table"><tr><th>File</th><th>What it does (its first comment line)</th></tr><tr><td><code>001_create_users.sql</code></td><td>One row per person who can sign in.</td></tr><tr><td><code>002_create_workspaces.sql</code></td><td>A workspace is one team&#x27;s private space. All content will belong to a workspace.</td></tr><tr><td><code>003_create_workspace_members.sql</code></td><td>Who belongs to which workspace, and with what role. It links users and workspaces (many-to-many).</td></tr><tr><td><code>004_create_invitations.sql</code></td><td>An invitation to join a workspace. The link holds a secret token; we store only its hash.</td></tr><tr><td><code>005_add_avatar_to_users.sql</code></td><td>The picture: &#x27;&#x27; = show initials, otherwise a file name (a built-in avatar or an uploaded photo).</td></tr><tr><td><code>006_create_courses.sql</code></td><td>A course belongs to one workspace.</td></tr><tr><td><code>007_create_course_items.sql</code></td><td>One thing inside a course: a lecture, a section, an assignment or an extra.</td></tr><tr><td><code>008_create_projects.sql</code></td><td>A team project.</td></tr><tr><td><code>009_create_tasks.sql</code></td><td>A to-do inside a project. assignee_id is the one person responsible (or NULL).</td></tr><tr><td><code>010_add_last_seen_to_users.sql</code></td><td>When the person last opened a page.</td></tr><tr><td><code>011_create_manager_notes.sql</code></td><td>Short notes that only owner and admins can read.</td></tr><tr><td><code>012_create_login_attempts.sql</code></td><td>Wrong passwords, kept for a short time to slow down guessing.</td></tr><tr><td><code>013_add_start_and_archive_to_projects.sql</code></td><td>A project can have a start date (the timeline starts there) and can be archived:</td></tr><tr><td><code>014_create_project_members.sql</code></td><td>Who is on a project&#x27;s team (a project usually has only some of the workspace&#x27;s people).</td></tr><tr><td><code>015_create_project_requirements.sql</code></td><td>What a project is graded on: one line each, ticked off when it is met.</td></tr><tr><td><code>016_create_phases.sql</code></td><td>The steps of a project&#x27;s plan (Requirements, Design, Build...). position = the order, 1 first.</td></tr><tr><td><code>017_add_phase_priority_description_to_tasks.sql</code></td><td>A task can belong to a phase, has a priority and a longer description.</td></tr><tr><td><code>018_create_checklist_items.sql</code></td><td>Small steps inside one task. Only the person the task is assigned to ticks them.</td></tr><tr><td><code>019_create_task_comments.sql</code></td><td>Comments under a task. Everyone in the team can comment; a comment goes with its task.</td></tr><tr><td><code>020_create_project_materials.sql</code></td><td>A project&#x27;s materials, sorted into folders: an uploaded file, a link, or a written note.</td></tr><tr><td><code>021_create_item_files.sql</code></td><td>Files attached to a course item: the slides of a lecture, an assignment sheet, a section&#x27;s code...</td></tr></table>
+    <figure class="code"><figcaption>database/migrate.php (the loop)</figcaption><pre><code>    // 3. Run the new files. Each file holds ONE SQL statement, so an error cannot hide.
+    $files = glob(__DIR__ . &#x27;/migrations/*.sql&#x27;);
+    sort($files);
+    $count = 0;
+
+    foreach ($files as $file) {
+        $filename = basename($file);
+        if (in_array($filename, $done, true)) {
+            continue;                                   // already applied
+        }
+        db()-&gt;exec(file_get_contents($file));
+        db()-&gt;prepare(&#x27;INSERT INTO migrations (filename) VALUES (?)&#x27;)-&gt;execute([$filename]);
+        echo &quot;applied  $filename\n&quot;;
+        $count++;</code></pre></figure>
+    <p><code>migrate.php</code> creates the database if needed, keeps a <code>migrations</code> table of the files that already ran,
+      and runs only the new ones in name order. Each file holds one statement, so an error points at exactly one file.
+      A change to a table is always a new file: a computer that already ran an old file would never run an edited version.</p>
+    <h2>Questions you might be asked</h2>
+    <details><summary>How many tables?</summary><p>17, plus <code>migrations</code> (bookkeeping).</p></details><details><summary>Why does every table have workspace_id?</summary><p>So every query can say <code>WHERE workspace_id = ?</code> and teams never see each other.</p></details><details><summary>CASCADE or SET NULL, how did you choose?</summary><p>If the child cannot exist without the parent (a task without its project): CASCADE. If it can (a task without a phase or without a person): SET NULL.</p></details><details><summary>Why is the role in workspace_members and not in users?</summary><p>The role belongs to a person <em>in a team</em>; the same person could be admin in one workspace and member in another.</p></details><details><summary>Why no progress column?</summary><p>It is counted from the tasks every time, so it is never out of date.</p></details><details><summary>Is the database normalized?</summary><p>Yes, to third normal form in practice: each fact is stored once (a course name lives only in courses; items point to it by id). The only copies are on purpose: <code>workspace_id</code> on child tables, so every query can filter by team directly.</p></details>
+
+    <nav class="pager"><a href="walk-10-search.html">&larr; Walkthrough: Search</a><a href="index.html">All pages</a><a href="walk-12-security.html">Walkthrough: security, all in one place &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

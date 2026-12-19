@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walkthrough: Search · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Walkthrough: Search</h1>
+    <p class="muted">The search / filter / sort requirement. Files: controllers/search.php, views/search.php.</p>
+
+    <figure class="shot"><img src="img/search.jpg" alt="Search results" loading="lazy"><figcaption>Searching "lecture": results grouped by kind, each linking to its page.</figcaption></figure>
+    <h2>The route</h2>
+    <table class="table routes"><tr><th>Method</th><th>Address</th><th>Function that runs</th></tr><tr><td><code>GET</code></td><td><code>/search</code></td><td><code>search_page()</code></td></tr></table>
+    <h2>The controller</h2>
+    <figure class="code"><figcaption>app/controllers/search.php · search_page()</figcaption><pre><code>function search_page(): void
+{
+    $me = require_login();
+    $q  = is_string($_GET[&#x27;q&#x27;] ?? null) ? mb_substr(trim($_GET[&#x27;q&#x27;]), 0, 100) : &#x27;&#x27;;
+    $results = [];
+
+    if (mb_strlen($q) &gt;= 2) {
+        // % and _ mean &quot;anything&quot; inside LIKE, so we escape the ones the visitor typed.
+        $like = &#x27;%&#x27; . addcslashes($q, &#x27;%_\\&#x27;) . &#x27;%&#x27;;
+        $ws   = $me[&#x27;workspace_id&#x27;];
+
+        // group name =&gt; [query, how many of its ? get the search word]. The first ? is the workspace.
+        $searches = [
+            &#x27;Courses&#x27; =&gt; [&quot;SELECT CONCAT(code, &#x27; · &#x27;, name) AS title, instructor AS detail, CONCAT(&#x27;/course?id=&#x27;, id) AS link
+                           FROM courses WHERE workspace_id = ? AND (code LIKE ? OR name LIKE ? OR instructor LIKE ?)&quot;, 3],
+            &#x27;Course items&#x27; =&gt; [&quot;SELECT i.title, c.code AS detail, CONCAT(&#x27;/course?id=&#x27;, c.id) AS link
+                           FROM course_items i JOIN courses c ON c.id = i.course_id
+                           WHERE i.workspace_id = ? AND (i.title LIKE ? OR i.body LIKE ?)&quot;, 2],
+            &#x27;Projects&#x27; =&gt; [&quot;SELECT name AS title, &#x27;&#x27; AS detail, CONCAT(&#x27;/project?id=&#x27;, id) AS link
+                           FROM projects WHERE workspace_id = ? AND (name LIKE ? OR description LIKE ?)&quot;, 2],
+            &#x27;Tasks&#x27; =&gt; [&quot;SELECT t.title, p.name AS detail, CONCAT(&#x27;/task?id=&#x27;, t.id) AS link
+                           FROM tasks t JOIN projects p ON p.id = t.project_id
+                           WHERE t.workspace_id = ? AND (t.title LIKE ? OR t.description LIKE ?)&quot;, 2],
+            &#x27;Project materials&#x27; =&gt; [&quot;SELECT m.title, p.name AS detail, CONCAT(&#x27;/project?id=&#x27;, p.id, &#x27;#materials&#x27;) AS link
+                           FROM project_materials m JOIN projects p ON p.id = m.project_id
+                           WHERE m.workspace_id = ? AND (m.title LIKE ? OR m.folder LIKE ? OR m.body LIKE ?)&quot;, 3],
+            &#x27;People&#x27; =&gt; [&quot;SELECT u.name AS title, u.email AS detail, &#x27;/members&#x27; AS link
+                           FROM users u JOIN workspace_members m ON m.user_id = u.id
+                           WHERE m.workspace_id = ? AND (u.name LIKE ? OR u.email LIKE ? OR u.bio LIKE ?)&quot;, 3],
+        ];
+
+        foreach ($searches as $group =&gt; [$sql, $words]) {
+            $query = db()-&gt;prepare($sql . &#x27; LIMIT 20&#x27;);
+            $query-&gt;execute(array_merge([$ws], array_fill(0, $words, $like)));
+            if ($rows = $query-&gt;fetchAll()) {
+                $results[$group] = $rows;
+            }
+        }
+    }
+
+    view(&#x27;search&#x27;, [&#x27;title&#x27; =&gt; &#x27;Search&#x27;, &#x27;q&#x27; =&gt; $q, &#x27;results&#x27; =&gt; $results]);
+}</code></pre></figure>
+    <ol class="flow"><li>The word comes from the address (<code>?q=lecture</code>): GET, because searching changes nothing and can be bookmarked.</li><li>Trimmed, cut to 100 characters; at least 2 characters needed.</li><li><code>addcslashes($q, '%_\\')</code>: in LIKE, <code>%</code> means "anything" and <code>_</code> "one character". A typed % becomes an ordinary %.</li><li><code>%word%</code> = the word anywhere in the text.</li><li>Six searches (courses, items, projects, tasks, materials, people) sit in an array; one loop runs each with the workspace id plus the word, and keeps the groups that found something.</li></ol>
+    <h2>Search, filter and sort across the site</h2>
+    <table class="table"><tr><th>Search</th><td>The magnifier in the top bar: <code>/search</code></td></tr><tr><th>Filter</th><td>The type tabs on a course (<code>&amp;type=lecture</code>); archived vs active projects; "Not assigned" column; the calendar month</td></tr><tr><th>Sort</th><td>Deadlines by date; tasks open-first, then high priority, then date; members owner-first; courses by code</td></tr></table>
+    <h2>Questions you might be asked</h2>
+    <details><summary>Can another team's data appear?</summary><p>No. Every one of the six queries starts with <code>workspace_id = ?</code>; a test checks it.</p></details><details><summary>What about SQL injection?</summary><p>The word is a <code>?</code> value, never glued into the SQL.</p></details><details><summary>Would LIKE be fast with a million rows?</summary><p>No: with a leading % the database reads every row. For a big site we would use a FULLTEXT index. For one team it is instant.</p></details><details><summary>Why does <code>q</code> appear in the address?</summary><p>It is a GET form, so the results can be bookmarked or shared.</p></details>
+
+    <nav class="pager"><a href="walk-09-manage.html">&larr; Walkthrough: the Manager dashboard</a><a href="index.html">All pages</a><a href="walk-11-database.html">Walkthrough: the database &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

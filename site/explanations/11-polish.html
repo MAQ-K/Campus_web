@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 11: Polish · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 11: Polish</h1>
+    <p class="muted">Safety and comfort fixes before the discussion.</p>
+    <h2>Slowing down password guessing</h2>
+    <p>Each wrong password is written to <code>login_attempts</code>. After 5 in 15 minutes for the same email from the same
+      computer, sign-in is refused for a while. A successful sign-in clears them.</p>
+    <h2>Errors</h2>
+    <p>While developing we see the full error. With <code>APP_DEBUG = false</code> the visitor sees "Something went wrong", and
+      the details go to <code>storage/logs</code>, where only we can read them.</p>
+    <h2>Easier to use</h2>
+    <ul>
+      <li>The menu underlines the page you are on.</li>
+      <li>Keyboard users can skip to the content and always see where they are.</li>
+      <li>The layout fits a phone.</li>
+    </ul>
+    <h2>A bug worth telling</h2>
+    <p>The Edit profile page showed the word "profile" in the name box. <code>render()</code> had its own variable called
+      <code>$name</code>, so the page's <code>name</code> was ignored. We renamed it and added a test. All the other tests had
+      passed: looking at the screen found what they did not.</p>
+    <h2>Known limits</h2>
+    <ul>
+      <li>Photos are not resized and keep hidden data such as location (PHP's GD extension is off).</li>
+      <li>There is no "forgot password" link.</li>
+    </ul>
+    <h2>Questions you might be asked</h2>
+    <details><summary>Why not block by email only?</summary><p>Then anyone could lock another person out by guessing wrongly on purpose.</p></details>
+    <details><summary>Why hide error details?</summary><p>They can reveal file paths and database names to an attacker.</p></details>
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

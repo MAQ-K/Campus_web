@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 17: Checking everything, files on lectures · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 17: Checking everything, files on lectures</h1>
+    <p class="muted">Before the discussion we checked every page and every form of the site. This page says how we checked,
+      what was missing, and how each fix works. You do not need to know PHP well to follow it.</p>
+
+    <h2>How we checked the whole site</h2>
+    <ol class="flow">
+      <li><strong>104 automated tests.</strong> A PHP script (<code>tests/run.php</code>) acts like several people at
+        once: an owner, a member, someone from another team, a visitor. It clicks through the site by sending real
+        requests and checks each answer. Example: "a member tries to delete the owner's item: the site must answer 403".</li>
+      <li><strong>Opening every page as every kind of person.</strong> 22 pages, each opened as owner, member, another
+        team and a visitor, also with broken addresses like <code>?id=abc</code>. We looked for any PHP warning, any error
+        page, any wrong answer.</li>
+      <li><strong>Sending every form with bad input:</strong> empty, very long text, or something the form would never send.
+        A good site refuses politely and never crashes.</li>
+      <li><strong>Screenshots</strong> on a laptop size and a phone size, to check the look.</li>
+    </ol>
+    <p>Result: nothing crashed, no warnings, and the error log (<code>storage/logs/php-error.log</code>) stayed empty.
+      But some <em>features</em> were missing. Those are below.</p>
+
+    <h2>What was missing, and is fixed now</h2>
+    <table class="table">
+      <tr><th>A lecture could not have a file</th><td>You could write a lecture's title and notes, but not attach the
+        slides. Now every course item (lecture, section, assignment, extra) can have files: PDF, Word, PowerPoint, Excel,
+        a web page (HTML), pictures, text or zip, up to 20 MB each.</td></tr>
+      <tr><th>An HTML file could not be opened</th><td>It was only downloaded. Now it opens in the browser, safely
+        (see "the sandbox" below).</td></tr>
+      <tr><th>Links in notes were not clickable</th><td>Typing <code>https://...</code> in a note now makes a link.</td></tr>
+      <tr><th>No way to change your password</th><td>The Edit profile page has a "Change password" box now.</td></tr>
+      <tr><th>The menu forgot where you were</th><td>On a task page, no menu tab was marked. Now "Projects" stays marked
+        on every page inside a project, and "Courses" on every page inside a course.</td></tr>
+    </table>
+
+    <h2>The journey of one file, step by step</h2>
+    <p>Say a teammate adds "Lecture 1" with <code>slides.pdf</code>.</p>
+    <ol class="flow">
+      <li><strong>The form.</strong> It has <code>enctype="multipart/form-data"</code>. Without that, a browser sends only
+        the file's <em>name</em>, not the file. <code>name="files[]" multiple</code> lets you pick several files at once.</li>
+      <li><strong>PHP receives it.</strong> PHP puts the file in a temporary folder and describes it in
+        <code>$_FILES</code>. <code>picked_files()</code> turns that into a simple list.</li>
+      <li><strong>We check it.</strong> <code>file_problem()</code> asks: did it arrive? Is it 20 MB or less? Is its type in
+        our allowed list (<code>FILE_TYPES</code>)? A <code>.php</code> file is refused: if someone could upload PHP and
+        open it, they could run their own code on our server. We check <em>all</em> files before saving <em>any</em>.</li>
+      <li><strong>We store it.</strong> <code>store_file()</code> moves it to <code>storage/files/</code> under a random
+        name we make up, like <code>9f3a...c1.pdf</code>. That folder is outside <code>public/</code>, so nobody can type
+        its address in a browser. The real name ("slides.pdf") is saved in the database table <code>item_files</code>.</li>
+      <li><strong>Someone opens it.</strong> The chip on the course page links to <code>/item/file?id=7</code>. The site
+        checks that you are signed in and that file 7 belongs to <em>your</em> team (otherwise: "404 not found"). Then
+        <code>send_file()</code> reads the file and sends it, telling the browser what it is: a PDF opens in the tab,
+        a Word file is downloaded.</li>
+      <li><strong>Deleting.</strong> The database can delete rows by itself (<code>ON DELETE CASCADE</code>), but it cannot
+        touch files on the disk. So before deleting an item or a course, we delete its files with
+        <code>delete_stored_files()</code>. Otherwise the disk would slowly fill with forgotten files.</li>
+    </ol>
+    <p>All these rules live in one file, <code>app/uploads.php</code>, used by both course items and project materials.
+      One place means one set of rules to explain and to fix.</p>
+
+    <h2>The sandbox: why opening an HTML file is safe</h2>
+    <p>An HTML file is a web page, and a web page can contain JavaScript. If we just opened an uploaded page inside our
+      site, its script would run <em>as if it were our site</em>: it could read your session and act as you. This attack
+      is called XSS (cross-site scripting).</p>
+    <p>So when we send an HTML file we add one header: <code>Content-Security-Policy: sandbox</code>. It tells the browser:
+      "treat this page as a stranger". In the sandbox the page's scripts do not run, its forms cannot send anything, and it
+      cannot see our cookies or our other pages. Its text, styles and pictures still show, so a lecture page looks right.</p>
+    <p>Our tests check that this header is really there each time an HTML file is opened.</p>
+
+    <h2>Clickable links without danger: <code>linked()</code></h2>
+    <p>The order is what makes it safe:</p>
+    <ol class="flow">
+      <li>First <code>e()</code> turns the whole text into plain text. <code>&lt;script&gt;</code> becomes harmless characters.</li>
+      <li>Then we look for addresses that start with <code>http://</code> or <code>https://</code> and wrap only those in a link.</li>
+    </ol>
+    <p>A <code>javascript:</code> address is never turned into a link (it would run code when clicked). A full stop at the
+      end of a sentence is not taken as part of the address. Links open in a new tab with
+      <code>rel="noopener"</code>, so the new tab cannot control ours.</p>
+
+    <h2>Changing your password</h2>
+    <p>On Edit profile, "Change password" asks for the current password, then the new one twice.</p>
+    <ul>
+      <li><strong>Why the current one?</strong> If you leave your laptop signed in, someone else could otherwise change your
+        password and lock you out.</li>
+      <li><strong>Why twice?</strong> To catch a typo you cannot see (password boxes show dots).</li>
+      <li>The new password is saved only as a hash (<code>password_hash</code>), like at sign-up. Nobody, not even us, can read it.</li>
+    </ul>
+
+    <h2>Words used on this page</h2>
+    <table class="table">
+      <tr><th>Request / response</th><td>The browser asks for a page (request), the server answers (response).</td></tr>
+      <tr><th>404 / 403</th><td>Answer codes. 404 = "not found" (we also use it for another team's data, so they cannot
+        even tell it exists). 403 = "you are not allowed".</td></tr>
+      <tr><th>Header</th><td>A short line the server sends before the page, for the browser only (for example, what type
+        of file this is).</td></tr>
+      <tr><th>Inline / attachment</th><td>Inline = show it in the tab. Attachment = download it.</td></tr>
+      <tr><th>CASCADE</th><td>A database rule: when a row is deleted, the rows that belong to it are deleted too.</td></tr>
+      <tr><th>XSS</th><td>Someone gets their JavaScript to run inside our site. Stopped by <code>e()</code> and the sandbox.</td></tr>
+    </table>
+
+    <h2>What the site still does not do (on purpose)</h2>
+    <ul>
+      <li>No "forgot password": the site sends no email. A manager can remove a person and invite them again.</li>
+      <li>Changing your password does not sign out your other browsers.</li>
+      <li>Assignments have no "submitted" mark, and courses have no progress bar.</li>
+      <li>A task with nobody on it cannot be ticked; only the person it is assigned to ticks it.</li>
+      <li>Photos are not made smaller, and notes have no Markdown (bold, lists...).</li>
+      <li>Up to 20 MB per file, 20 files at once, 40 MB per form (XAMPP's settings).</li>
+    </ul>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>Why not keep uploads in public/, it would be simpler?</summary><p>Then anyone with the address could
+      open any file, even from another team, without signing in. Outside <code>public/</code>, every file goes through a
+      page that checks who you are first.</p></details>
+    <details><summary>Why a random file name instead of the real one?</summary><p>Two people can upload "slides.pdf". A
+      name could also contain tricks like <code>../</code> (go up a folder). Our own random name avoids both; the real name
+      is kept in the database to show people.</p></details>
+    <details><summary>The browser already has accept=".pdf,...". Why check the type again on the server?</summary><p>Anyone
+      can send a request without our form (the tests do exactly that). The browser's check is only a convenience; the
+      server's check is the real one.</p></details>
+    <details><summary>Who can remove a file?</summary><p>The person who uploaded it, or a manager (owner or admin). The
+      same rule as deleting an item.</p></details>
+    <details><summary>What happens if the file is too big?</summary><p>Up to 20 MB each: over that, the form shows a clear
+      message and saves nothing. If the whole form is over 40 MB, PHP throws it all away before our code runs; we notice
+      that (<code>upload_too_big()</code>) and say "too big" instead of a confusing error.</p></details>
+
+    <p><a href="try-everything.html">Next: try every feature yourself (a checklist)</a></p>
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

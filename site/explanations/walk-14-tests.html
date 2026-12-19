@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walkthrough: tests, demo data and running it on a new computer · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Walkthrough: tests, demo data and running it on a new computer</h1>
+    <p class="muted">How we prove it works. Files: tests/run.php, database/demo.php, README.md.</p>
+
+    <h2>Install on a new computer (from the README)</h2>
+    <ol class="flow"><li>Install XAMPP; start Apache and MySQL.</li><li>Put the folder at <code>C:\xampp\htdocs\campus-web\site</code>.</li><li>Copy <code>.env.example</code> to <code>.env</code>.</li><li>In a terminal inside <code>site</code>: <code>C:\xampp\php\php.exe database\migrate.php</code> (builds the 17 tables).</li><li><code>C:\xampp\php\php.exe database\create_owner.php</code> (the first account).</li><li>Optional: <code>C:\xampp\php\php.exe database\demo.php</code> (5 teammates, password <code>demo12345</code>; <code>demo.php remove</code> takes it away).</li><li>Open <code>http://localhost/campus-web/site/login</code>.</li></ol>
+    <h2>The automated tests</h2>
+    <p><code>C:\xampp\php\php.exe tests\run.php</code> &rarr; must end with <strong>104 passed, 0 failed</strong>.
+      (Checked again on 17 December 2026 on a fresh install of MariaDB 10.11: 104 passed.)</p>
+    <ol class="flow"><li>It creates two temporary teams (names starting with <code>zz-</code>), with an owner, an admin and a member, plus a person from the other team.</li><li>It acts like several browsers at once: one cookie per person.</li><li>It sends real HTTP requests to the running site, including forged and bad ones, and checks the status code, the page text or the database.</li><li>At the end it deletes everything it created. Your data is not touched.</li></ol>
+    <figure class="code"><figcaption>tests/run.php · check()</figcaption><pre><code>function check(string $what, bool $ok): void
+{
+    global $passed, $failed;
+    $ok ? $passed++ : $failed++;
+    echo ($ok ? &#x27;  PASS  &#x27; : &#x27;  FAIL  &#x27;) . $what . &quot;\n&quot;;
+}</code></pre></figure>
+    <figure class="code"><figcaption>tests/run.php (the first checks)</figcaption><pre><code>check(&#x27;a visitor is sent to the sign-in page&#x27;, str_ends_with(get(&#x27;visitor&#x27;, &#x27;/&#x27;)[&#x27;to&#x27;], &#x27;/login&#x27;));
+check(&#x27;a form without a CSRF token is refused (403)&#x27;,
+      request(&#x27;visitor&#x27;, &#x27;POST&#x27;, &#x27;/login&#x27;, &#x27;email=zz-owner@test.local&amp;password=&#x27; . PASSWORD)[&#x27;code&#x27;] === 403);
+check(&#x27;a wrong password shows an error&#x27;, str_contains(sign_in_as(&#x27;owner&#x27;, &#x27;nope-nope&#x27;)[&#x27;body&#x27;], &#x27;Wrong email or password.&#x27;));</code></pre></figure>
+    <p>The groups of checks:</p>
+    <ul><li>Small tools</li><li>Setup: two teams</li><li>Sign in</li><li>Members and roles</li><li>Courses</li><li>Projects and tasks</li><li>The Project page: team, plan, requirements, task page, checklist, comments, materials, archive</li><li>Manager dashboard and search</li><li>Profile and files</li><li>Removing a member, signing out</li></ul>
+    <h2>Other checks we did</h2>
+    <ul>
+      <li>Opened every page as every role (owner, admin, member, another team, visitor), with broken addresses like <code>?id=abc</code>: no warnings, the error log stayed empty.</li>
+      <li>Sent every form with bad input (empty, too long, forged values): polite errors, no crash.</li>
+      <li>Screenshots at laptop and phone width.</li>
+      <li>The click-by-click checklist: <a href="try-everything.html">try everything</a>.</li>
+    </ul>
+    <h2>Questions you might be asked</h2>
+    <details><summary>What kind of testing is this?</summary><p>Functional, end-to-end tests: they use the site from the outside, like a browser. Plus manual testing with a checklist.</p></details><details><summary>Why not PHPUnit?</summary><p>It needs Composer. A short script of our own is enough, and we can explain every line.</p></details><details><summary>Does passing mean no bugs?</summary><p>No: it means the checked cases work. Step 11 found a bug by looking at the screen that every test had passed.</p></details><details><summary>Show me a test that proves another team cannot see our data.</summary><p>Search <code>tests/run.php</code> for "another team": it requests our course as the other team and expects 404.</p></details>
+
+    <nav class="pager"><a href="walk-13-front-end.html">&larr; Walkthrough: the look, the layout and the little JavaScript</a><a href="index.html">All pages</a><a href="questions.html">Question bank with model answers &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

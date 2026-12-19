@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walkthrough: Edit profile, photo, password · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Walkthrough: Edit profile, photo, password</h1>
+    <p class="muted">Files: controllers/profile.php, views/profile.php.</p>
+
+    <figure class="shot"><img src="img/profile.jpg" alt="Edit profile" loading="lazy"><figcaption>Edit profile (Omar): name, bio, picture choice, photo upload, change password.</figcaption></figure>
+    <h2>The routes</h2>
+    <table class="table routes"><tr><th>Method</th><th>Address</th><th>Function that runs</th></tr><tr><td><code>GET</code></td><td><code>/profile</code></td><td><code>profile_page()</code></td></tr><tr><td><code>POST</code></td><td><code>/profile</code></td><td><code>profile_save()</code></td></tr><tr><td><code>POST</code></td><td><code>/profile/password</code></td><td><code>password_change()</code></td></tr><tr><td><code>GET</code></td><td><code>/avatar</code></td><td><code>avatar_file()</code></td></tr></table>
+    <div class="callout callout-info"><strong>Nobody can edit someone else's profile:</strong> this page never reads a user id from the form or the address. Every UPDATE uses <code>$me['id']</code>, which comes from the session.</div>
+    <h2>Saving the profile</h2>
+    <figure class="code"><figcaption>app/controllers/profile.php · profile_save()</figcaption><pre><code>function profile_save(): void
+{
+    // A file bigger than PHP&#x27;s post_max_size makes PHP throw away the WHOLE form, token included.
+    // Without this check the visitor would read &quot;This form has expired&quot;, which is not the real reason.
+    // Nothing is saved here, so it is safe to answer before checking the token.
+    if (empty($_POST) &amp;&amp; (int) ($_SERVER[&#x27;CONTENT_LENGTH&#x27;] ?? 0) &gt; 0) {
+        flash(&#x27;The photo must be 2 MB or smaller.&#x27;, &#x27;error&#x27;);
+        redirect(&#x27;/profile&#x27;);
+    }
+
+    verify_csrf();
+    $me     = require_login();
+    $name   = trim(post(&#x27;name&#x27;));
+    $bio    = trim(str_replace(&quot;\r\n&quot;, &quot;\n&quot;, post(&#x27;bio&#x27;)));   // a new line counts as 1 character
+    $choice = post(&#x27;avatar&#x27;);
+    $upload = $_FILES[&#x27;photo&#x27;] ?? null;
+    $hasUpload = $upload &amp;&amp; $upload[&#x27;error&#x27;] !== UPLOAD_ERR_NO_FILE;
+
+    $error = null;
+    if ($name === &#x27;&#x27; || mb_strlen($name) &gt; 100) {
+        $error = &#x27;Enter your name (up to 100 characters).&#x27;;
+    } elseif (mb_strlen($bio) &gt; 300) {
+        $error = &#x27;The bio can be up to 300 characters.&#x27;;
+    }
+
+    // What the picture becomes. It stays as it is unless something else is chosen.
+    $avatar = $me[&#x27;avatar&#x27;];
+    if ($choice === &#x27;none&#x27;) {
+        $avatar = &#x27;&#x27;;
+    } elseif (in_array($choice, built_in_avatars(), true)) {  // only a file that really exists
+        $avatar = $choice;
+    }
+
+    // An uploaded photo wins over the choice above. Check it BEFORE saving anything.
+    $extension = null;
+    if (!$error &amp;&amp; $hasUpload) {
+        [$extension, $error] = check_photo($upload);
+    }
+
+    if ($error) {
+        view(&#x27;profile&#x27;, [&#x27;title&#x27; =&gt; &#x27;Edit profile&#x27;, &#x27;me&#x27; =&gt; $me, &#x27;name&#x27; =&gt; $name, &#x27;bio&#x27; =&gt; $bio, &#x27;error&#x27; =&gt; $error]);
+        return;
+    }
+
+    if ($extension) {
+        $avatar = bin2hex(random_bytes(16)) . &#x27;.&#x27; . $extension;    // our own name, never the visitor&#x27;s
+        if (!move_uploaded_file($upload[&#x27;tmp_name&#x27;], ROOT . &#x27;/storage/avatars/&#x27; . $avatar)) {
+            flash(&#x27;The photo could not be saved.&#x27;, &#x27;error&#x27;);
+            redirect(&#x27;/profile&#x27;);
+        }
+    }
+
+    db()-&gt;prepare(&#x27;UPDATE users SET name = ?, bio = ?, avatar = ? WHERE id = ?&#x27;)
+        -&gt;execute([$name, $bio, $avatar, $me[&#x27;id&#x27;]]);
+
+    // The old uploaded photo is not needed any more.
+    $old = ROOT . &#x27;/storage/avatars/&#x27; . $me[&#x27;avatar&#x27;];
+    if ($me[&#x27;avatar&#x27;] !== &#x27;&#x27; &amp;&amp; $me[&#x27;avatar&#x27;] !== $avatar &amp;&amp; is_file($old)) {
+        unlink($old);
+    }
+
+    flash(&#x27;Profile saved.&#x27;);
+    redirect(&#x27;/profile&#x27;);
+}</code></pre></figure>
+    <ol class="flow"><li>A form bigger than PHP allows arrives empty: we say "The photo must be 2 MB or smaller" instead of a confusing token error.</li><li>CSRF, sign-in.</li><li>Name 1-100 characters, bio up to 300.</li><li>The picture choice: <code>none</code>, or one of the six built-in files (only names that really exist in <code>public/assets/avatars/</code>), or keep the current one.</li><li>An uploaded photo is checked <em>before</em> anything is saved (<code>check_photo()</code>).</li><li>The photo is moved to <code>storage/avatars/</code> under a random name; the row is updated; the old photo file is deleted.</li></ol>
+    <figure class="code"><figcaption>app/controllers/profile.php · check_photo()</figcaption><pre><code>// Returns [extension, null] for a good photo, or [null, error message].
+function check_photo(array $upload): array
+{
+    if ($upload[&#x27;error&#x27;] !== UPLOAD_ERR_OK || $upload[&#x27;size&#x27;] &gt; 2 * 1024 * 1024) {
+        return [null, &#x27;The photo must be 2 MB or smaller.&#x27;];
+    }
+    // Look INSIDE the file. Its name and the type the browser claims can both be faked.
+    $types = [&#x27;image/jpeg&#x27; =&gt; &#x27;jpg&#x27;, &#x27;image/png&#x27; =&gt; &#x27;png&#x27;, &#x27;image/webp&#x27; =&gt; &#x27;webp&#x27;, &#x27;image/gif&#x27; =&gt; &#x27;gif&#x27;];
+    $type  = (new finfo(FILEINFO_MIME_TYPE))-&gt;file($upload[&#x27;tmp_name&#x27;]);
+
+    if (!isset($types[$type]) || !getimagesize($upload[&#x27;tmp_name&#x27;])) {
+        return [null, &#x27;Choose a JPG, PNG, WebP or GIF picture.&#x27;];
+    }
+    return [$types[$type], null];
+}</code></pre></figure>
+    <p><code>finfo</code> reads the first bytes of the file to find its real type; <code>getimagesize()</code> must be able to read it as a
+      picture. A PHP file renamed to <code>cat.png</code> fails both. The extension we save comes from <em>our</em> list.</p>
+    <h2>Showing a photo</h2>
+    <figure class="code"><figcaption>app/controllers/profile.php · avatar_file()</figcaption><pre><code>// GET /avatar?u=5 sends a teammate&#x27;s uploaded photo. Photos are outside public/, so this
+// function is the only way to see them, and it checks who is asking.
+function avatar_file(): void
+{
+    $me = require_login();
+
+    $query = db()-&gt;prepare(
+        &#x27;SELECT u.avatar FROM users u
+         JOIN workspace_members m ON m.user_id = u.id
+         WHERE u.id = ? AND m.workspace_id = ?&#x27;
+    );
+    $query-&gt;execute([(int) ($_GET[&#x27;u&#x27;] ?? 0), $me[&#x27;workspace_id&#x27;]]);
+    $avatar = (string) $query-&gt;fetchColumn();
+
+    $path = ROOT . &#x27;/storage/avatars/&#x27; . $avatar;
+    if ($avatar === &#x27;&#x27; || !is_file($path)) {
+        not_found();
+    }
+
+    header(&#x27;Content-Type: &#x27; . (new finfo(FILEINFO_MIME_TYPE))-&gt;file($path));
+    header(&#x27;Cache-Control: private, max-age=86400&#x27;);     // the browser may keep it for a day
+    readfile($path);
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/bootstrap.php · avatar()</figcaption><pre><code>// The round picture of a person: a built-in avatar, their photo, or their initials.
+// $person needs &#x27;id&#x27;, &#x27;name&#x27; and &#x27;avatar&#x27;. $size adds a design-system size: &#x27;cp-avatar-sm&#x27; or &#x27;cp-avatar-xs&#x27;.
+function avatar(array $person, string $size = &#x27;&#x27;): string
+{
+    $class = trim(&#x27;cp-avatar &#x27; . $size);
+    if ($person[&#x27;avatar&#x27;] === &#x27;&#x27;) {
+        return &#x27;&lt;span class=&quot;&#x27; . $class . &#x27;&quot; aria-hidden=&quot;true&quot;&gt;&#x27; . e(initials($person[&#x27;name&#x27;])) . &#x27;&lt;/span&gt;&#x27;;
+    }
+    $src = str_ends_with($person[&#x27;avatar&#x27;], &#x27;.svg&#x27;)
+        ? url(&#x27;/assets/avatars/&#x27; . $person[&#x27;avatar&#x27;])                       // built-in
+        : url(&#x27;/avatar?u=&#x27; . $person[&#x27;id&#x27;] . &#x27;&amp;v=&#x27; . $person[&#x27;avatar&#x27;]);    // uploaded; v= avoids a stale copy
+    return &#x27;&lt;img class=&quot;&#x27; . $class . &#x27;&quot; src=&quot;&#x27; . e($src) . &#x27;&quot; alt=&quot;&quot;&gt;&#x27;;
+}</code></pre></figure>
+    <h2>Changing the password</h2>
+    <figure class="code"><figcaption>app/controllers/profile.php · password_change()</figcaption><pre><code>// POST /profile/password: change your own password. You must type the CURRENT one first, so someone who
+// finds your computer signed in cannot lock you out of your account.
+function password_change(): void
+{
+    verify_csrf();
+    $me = require_login();
+
+    $query = db()-&gt;prepare(&#x27;SELECT password_hash FROM users WHERE id = ?&#x27;);
+    $query-&gt;execute([$me[&#x27;id&#x27;]]);
+    $hash = (string) $query-&gt;fetchColumn();
+
+    $new   = post(&#x27;new_password&#x27;);
+    $error = null;
+    if (!password_verify(post(&#x27;current_password&#x27;), $hash)) {
+        $error = &#x27;Your current password is not right.&#x27;;
+    } elseif (strlen($new) &lt; 8 || strlen($new) &gt; 72) {          // the same rule as when the account was made
+        $error = &#x27;The new password must be 8 to 72 characters.&#x27;;
+    } elseif ($new !== post(&#x27;repeat_password&#x27;)) {
+        $error = &#x27;The two new passwords are not the same.&#x27;;
+    }
+
+    if ($error) {
+        view(&#x27;profile&#x27;, [&#x27;title&#x27; =&gt; &#x27;Edit profile&#x27;, &#x27;me&#x27; =&gt; $me, &#x27;name&#x27; =&gt; $me[&#x27;name&#x27;], &#x27;bio&#x27; =&gt; $me[&#x27;bio&#x27;],
+                         &#x27;error&#x27; =&gt; null, &#x27;passwordError&#x27; =&gt; $error]);
+        return;
+    }
+
+    db()-&gt;prepare(&#x27;UPDATE users SET password_hash = ? WHERE id = ?&#x27;)
+        -&gt;execute([password_hash($new, PASSWORD_DEFAULT), $me[&#x27;id&#x27;]]);
+    sign_in((int) $me[&#x27;id&#x27;]);                  // a new session id after a password change (like after signing in)
+
+    flash(&#x27;Password changed. Use the new one next time you sign in.&#x27;);
+    redirect(&#x27;/profile&#x27;);
+}</code></pre></figure>
+    <ul>
+      <li><strong>Current password first:</strong> someone who finds your laptop signed in cannot lock you out.</li>
+      <li><strong>Twice:</strong> catches a typo you cannot see.</li>
+      <li><strong>New session id</strong> after the change, like after signing in.</li>
+    </ul>
+    <h2>Questions you might be asked</h2>
+    <details><summary>What stops someone uploading a PHP file as a picture?</summary><p>Its content is not an image (finfo, getimagesize), so it is refused. Even then, it would be saved outside <code>public/</code> with an image extension, so it could never run.</p></details><details><summary>Why check in PHP when the input says accept="image/..."?</summary><p>accept only helps the user pick a file. Anyone can send a request without our page.</p></details><details><summary>Can I see another team's photo by changing ?u=?</summary><p>No: <code>avatar_file()</code> joins the membership with your workspace. Else 404.</p></details><details><summary>Is there "forgot password"?</summary><p>No: the site sends no email. A manager removes the person and invites them again, or the owner resets it in the database. It is a known limit.</p></details>
+
+    <nav class="pager"><a href="walk-07-members.html">&larr; Walkthrough: Members, invitations and roles</a><a href="index.html">All pages</a><a href="walk-09-manage.html">Walkthrough: the Manager dashboard &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 9: Manager dashboard · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 9: Manager dashboard</h1>
+    <p class="muted">The admin dashboard: owner and admins only.</p>
+    <h2>The most important line</h2>
+<pre><code>$me = require_role('owner', 'admin');</code></pre>
+    <p>A member who types <code>/manage</code> gets a 403 page and no data is read. Hiding the menu link is only for comfort.</p>
+    <h2>What is on the page</h2>
+    <table class="table">
+      <tr><th>Three numbers</th><td>Due in 7 days, overdue, active today.</td></tr>
+      <tr><th>Needs you</th><td>Overdue work, tasks with nobody, courses with nothing in them.</td></tr>
+      <tr><th>Manager notes</th><td>Add and delete short notes that members never see.</td></tr>
+      <tr><th>Team</th><td>Role, open and done tasks, last seen.</td></tr>
+    </table>
+    <h2>Last seen</h2>
+    <p>When a signed-in person opens a page, <code>users.last_seen_at</code> is updated, but only if the old value is more than
+      5 minutes old. That avoids rewriting it on every click.</p>
+    <h2>Questions you might be asked</h2>
+    <details><summary>Where do the numbers come from?</summary><p>The 7-day list from <code>upcoming()</code> is split into past and future with <code>array_filter()</code>.</p></details>
+    <details><summary>Why LEFT JOIN with IS NULL for empty courses?</summary><p>A course with no items gets an empty item side, so <code>i.id IS NULL</code> finds it.</p></details>
+    <details><summary>Why is this an admin dashboard?</summary><p>It is restricted by role, gives an overview of the team and its work, and links to the actions.</p></details>
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

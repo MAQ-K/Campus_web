@@ -1,0 +1,199 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Campus - Team Guide</title><link rel="stylesheet" href="common.css"></head><body>
+
+<div class="cover"><h1>Campus Team Guide</h1>
+<div class="sub">What every team member must understand before the discussion</div>
+<p class="small" style="margin-top:20mm">Campus © 2026 MA.ALQERSH (owner)</p></div>
+
+<h2>How to use this guide</h2>
+<p><b>Start with the Quick Guide</b> (<code>Team_Quick_Guide.pdf</code>, or <code>site/explanations/quick-guide.html</code>): it has
+everything needed for the discussion. This Team Guide adds a sheet for every page. Each member reads the sheets of their pages in
+the table below. Longer pages with the real code are in <code>site/explanations/</code> (only for going deeper). The instructor may
+ask anyone about any page, so practise explaining each other's pages.</p>
+<table><tr><th>Member</th><th>Owns</th><th>Reviews</th></tr>
+<tr><td>M1</td><td>B1 Sign in and invitation, B2 Home</td><td>B7 Members</td></tr>
+<tr><td>M2</td><td>B3 Courses, Course and files</td><td>B8 Edit profile</td></tr>
+<tr><td>M3</td><td>B4 Projects and the Project page</td><td>B3 Courses</td></tr>
+<tr><td>M4</td><td>B5 Task page, B6 Materials and files, B7 Members</td><td>B9 Manager dashboard</td></tr>
+<tr><td>M5</td><td>B8 Edit profile, B9 Manager dashboard, B10 Search, tests</td><td>B4 Projects</td></tr>
+<tr><td>M6</td><td>Part A, security, the diagrams (Phase 1 and 2)</td><td>everything</td></tr></table>
+
+<h2 class="pb">Part A. The big picture</h2>
+<h3>A1. What happens when you open a page</h3>
+<ol><li>Apache's <code>.htaccess</code> sends every request into <code>public/</code>. Nothing outside it can be opened directly.</li>
+<li><code>public/index.php</code> (the <b>router</b>) loads <code>app/bootstrap.php</code> and all the controllers.</li>
+<li>It looks up "method + path" (for example <code>GET /courses</code>) in the route table and runs that function.</li>
+<li>The function checks who you are and what you may do, reads or changes the database, and calls <code>view()</code>.</li>
+<li><code>view()</code> puts the page template inside <code>layout.php</code> (menu, footer) and sends the HTML.</li>
+<li>After a form that saves something, the function <b>redirects</b> instead of showing a page, so pressing refresh does not save twice.</li></ol>
+<h3>A2. The folder map</h3>
+<table><tr><th style="width:50mm">Folder</th><th>Contents</th></tr>
+<tr><td><code>public/</code></td><td>The router (<code>index.php</code>), CSS (<code>assets/ds/</code> design system, <code>app.css</code>), <code>app.js</code>, images: all the browser can reach</td></tr>
+<tr><td><code>app/controllers/</code></td><td>12 files: auth, home, courses, items, projects, phases, tasks, materials, members, profile, manage, search</td></tr>
+<tr><td><code>app/views/</code></td><td>The HTML templates, one per page plus shared pieces (forms used to add and to edit)</td></tr>
+<tr><td><code>app/bootstrap.php</code>, <code>app/auth.php</code>, <code>app/uploads.php</code></td><td>Shared helpers: database, output, sign-in and roles, uploaded files</td></tr>
+<tr><td><code>database/</code></td><td><code>migrations/</code> (21 numbered SQL files), <code>migrate.php</code>, <code>create_owner.php</code>, <code>demo.php</code></td></tr>
+<tr><td><code>storage/</code></td><td>Error log, uploaded photos (<code>avatars/</code>) and uploaded files (<code>files/</code>); not reachable from a browser</td></tr>
+<tr><td><code>tests/run.php</code></td><td>104 automated checks</td></tr>
+<tr><td><code>docs/</code>, <code>explanations/</code></td><td>A technical note and a plain-English page for every build step</td></tr></table>
+<h3>A3. Words to learn</h3>
+<table><tr><th style="width:44mm">Word</th><th>Meaning</th></tr>
+<tr><td>GET / POST</td><td>Show me a page / here is data to save</td></tr>
+<tr><td>Router</td><td>The one file that receives every request and calls the right function</td></tr>
+<tr><td>Session</td><td>The server's memory of one visitor; the browser holds only its id in a cookie</td></tr>
+<tr><td>Authentication / authorization</td><td>Who are you / what may you do</td></tr>
+<tr><td>Hashing</td><td>A one-way scramble; passwords are saved with <code>password_hash()</code> and checked with <code>password_verify()</code></td></tr>
+<tr><td>Validation</td><td>Checking input before saving; always on the server, because a browser can be bypassed</td></tr>
+<tr><td>SQL injection</td><td>Input treated as SQL; prevented by prepared statements with <code>?</code></td></tr>
+<tr><td>XSS</td><td>Input treated as HTML or script; prevented by <code>e()</code> and, for uploaded web pages, a browser sandbox</td></tr>
+<tr><td>CSRF</td><td>Another site sending a form as you; prevented by a secret token in each form</td></tr>
+<tr><td>CRUD</td><td>Create, read, update, delete</td></tr>
+<tr><td>Migration</td><td>A numbered SQL file that changes the database; never edited after it has run</td></tr>
+<tr><td>Foreign key, CASCADE</td><td>A column that must point to an existing row; CASCADE deletes the children with the parent</td></tr>
+<tr><td>multipart/form-data</td><td>The way a form must be sent when it carries files</td></tr>
+<tr><td>403 / 404</td><td>"Not allowed" / "Not found" (also used for another team's data, so they cannot tell it exists)</td></tr></table>
+<h3>A4. Helpers every page uses</h3>
+<pre>$me = require_login();                       // signed in? (else: go to /login)
+$me = require_role('owner', 'admin');        // and allowed? (else: 403)
+verify_csrf();                               // first line of every POST
+$q = db()->prepare('... WHERE id = ? AND workspace_id = ?');   // only our team's rows
+&lt;?= e($value) ?>                             // every printed value
+&lt;?= linked($note) ?>                         // the same, and web addresses become links</pre>
+<h3>A5. Roles</h3>
+<table><tr><th>Action</th><th>Owner</th><th>Admin</th><th>Member</th></tr>
+<tr><td>See every page except Manage; search; comment on tasks</td><td>yes</td><td>yes</td><td>yes</td></tr>
+<tr><td>Add and edit course items, attach files</td><td>yes</td><td>yes</td><td>yes</td></tr>
+<tr><td>Delete a course item or remove one of its files</td><td>any</td><td>any</td><td>own only</td></tr>
+<tr><td>Add, edit, delete courses</td><td>yes</td><td>yes</td><td>no</td></tr>
+<tr><td>Projects: add, edit, archive, delete; team, phases, requirements, tasks, checklists, materials</td><td>yes</td><td>yes</td><td>no</td></tr>
+<tr><td>Tick a task or its checklist steps</td><td colspan="3">only the person it is assigned to</td></tr>
+<tr><td>Delete a comment</td><td>any</td><td>any</td><td>own only</td></tr>
+<tr><td>Manager dashboard</td><td>yes</td><td>yes</td><td>no (403)</td></tr>
+<tr><td>Invite; switch member/admin</td><td>yes</td><td>yes, but not another admin</td><td>no</td></tr>
+<tr><td>Remove a person</td><td>yes</td><td>no</td><td>no</td></tr>
+<tr><td>Edit own profile and password</td><td>yes</td><td>yes</td><td>yes</td></tr></table>
+
+<h2 class="pb">Part B. Page sheets</h2>
+
+<h3>B1. Sign in and accept invitation</h3>
+<p><b>Files:</b> <code>controllers/auth.php</code>, <code>views/login.php</code>, <code>invite.php</code>. <b>Tables:</b> users, workspace_members, invitations, login_attempts.</p>
+<p>Sign in: check CSRF, check recent failures (5 for one email or 20 for any emails from one computer in 15 minutes), find the user with
+their team, <code>password_verify</code>, new session id, redirect. Invitation: a manager creates a random token; only its hash is stored;
+the link works once, for 7 days; accepting saves the user, the membership and "used" together.</p>
+<div class="qa"><b>Why no public register page?</b> The team is private; open registration would let strangers in.</div>
+<div class="qa"><b>Why one message for a wrong email and a wrong password?</b> So nobody can find out which emails have accounts.</div>
+
+<h3>B2. Home</h3>
+<p><b>Files:</b> <code>controllers/home.php</code>, <code>views/home.php</code>. <b>Tables:</b> tasks, projects, courses, course_items.</p>
+<p>A big picture with a greeting and your open tasks; shortcut boxes with numbers; deadlines of the next 14 days from course items and
+open tasks (overdue ones marked with the word "Overdue" and an icon, never colour alone); project and course cards. Archived and paused
+projects are left out. <code>upcoming()</code> joins two queries with <code>UNION ALL</code>.</p>
+<div class="qa"><b>How is the data limited to our team?</b> Every query has <code>workspace_id = ?</code> with the signed-in person's team.</div>
+
+<h3>B3. Courses, Course and files</h3>
+<p><b>Files:</b> <code>controllers/courses.php</code>, <code>items.php</code>, <code>app/uploads.php</code>. <b>Tables:</b> courses, course_items, item_files.</p>
+<p>The list uses one query with <code>LEFT JOIN</code> and <code>COUNT</code>. The course page filters by type with <code>?type=lecture</code>
+(accepted only if it is one of the four words). An item can carry files: PDF, Word, PowerPoint, Excel, HTML, pictures, text or zip, 20 MB each.
+They are checked, stored in <code>storage/files/</code> under random names, and opened through <code>/item/file?id=N</code>, which first checks the team.
+A PDF shows in the tab; an HTML page opens inside a browser <b>sandbox</b> (its scripts cannot run); Word or zip are downloaded.</p>
+<div class="qa"><b>Someone changes the id in the address?</b> The query also asks for your team, so they get 404.</div>
+<div class="qa"><b>What does deleting a course do?</b> The code deletes its files from the disk, then <code>ON DELETE CASCADE</code> removes its items and their file rows.</div>
+<div class="qa"><b>Why is a .php upload refused?</b> Only a fixed list of types is allowed. If someone could upload PHP and open it, they could run their own code on the server.</div>
+
+<h3>B4. Projects and the Project page</h3>
+<p><b>Files:</b> <code>controllers/projects.php</code>, <code>phases.php</code>. <b>Tables:</b> projects, project_members, project_requirements, phases, tasks.</p>
+<p>The Projects page lists cards with progress; archived projects are listed apart. The Project page is one long page with a side rail:
+the brief, the requirements (with "3 of 5 met"), the plan (phases as steps), one card per phase, a timeline drawn with CSS percentages,
+the tasks in one column per team member, the materials and a month calendar. Managers add, edit, move and delete phases; add and tick
+requirements; choose the team (only people from our own team are accepted); archive or delete the project.</p>
+<div class="qa"><b>Why a separate table for the team?</b> A project has many people and a person is on many projects: many-to-many needs a table in between.</div>
+<div class="qa"><b>Archive or delete?</b> Archive only fills <code>archived_at</code>; the project leaves Home and the cards, and Restore brings it back. Delete removes everything.</div>
+
+<h3>B5. Task page</h3>
+<p><b>Files:</b> <code>controllers/tasks.php</code>, <code>views/task.php</code>. <b>Tables:</b> tasks, checklist_items, task_comments.</p>
+<p>Facts (status, priority, assignee, due date, phase), the description (links clickable), the checklist ("2 of 3") and comments.
+Only the assignee ticks the task and its steps (<code>can_tick()</code>); everyone comments; a comment is deleted by its writer or a manager.</p>
+<div class="qa"><b>Why can the owner not tick a member's task?</b> People report their own work; the server checks it, not only the button.</div>
+
+<h3>B6. Materials and files of a project</h3>
+<p><b>Files:</b> <code>controllers/materials.php</code>, <code>app/uploads.php</code>. <b>Table:</b> project_materials.</p>
+<p>Managers upload files (several at once), add links (http/https only: a <code>javascript:</code> link would run code) and write notes,
+in folders. The same upload rules as course items, from the same file <code>app/uploads.php</code>.</p>
+
+<h3>B7. Members</h3>
+<p><b>Files:</b> <code>controllers/members.php</code>, <code>views/members.php</code>. <b>Tables:</b> users, workspace_members, invitations, tasks, project_members.</p>
+<p><code>can_change_role()</code> and <code>can_remove()</code> decide both whether a button is shown and whether the server accepts the request.
+Removing deletes the membership, unassigns their tasks, takes them off every project team and cancels their invitations.</p>
+<div class="qa"><b>A member sends a POST to /members/remove by hand?</b> The server answers 403: the button is hidden, but the check is on the server.</div>
+
+<h3>B8. Edit profile and password</h3>
+<p><b>Files:</b> <code>controllers/profile.php</code>, <code>views/profile.php</code>. <b>Table:</b> users.</p>
+<p>Always changes the signed-in person, never an id from the form. A photo must be 2 MB or less; its real type is read from the content with
+<code>finfo</code>; it is saved under a random name outside <code>public/</code>. "Change password" needs the current password, then the new one
+(8 to 72 characters) twice; it is saved as a hash.</p>
+<div class="qa"><b>Why ask for the current password?</b> So someone using a computer you left signed in cannot lock you out.</div>
+
+<h3>B9. Manager dashboard</h3>
+<p><b>Files:</b> <code>controllers/manage.php</code>, <code>views/manage.php</code>. <b>Tables:</b> tasks, courses, course_items, manager_notes, users.</p>
+<p>Numbers (overdue, due this week, active today), what needs attention (overdue deadlines, tasks with nobody on them, empty courses),
+the team with open and done tasks and last seen, and private manager notes.</p>
+<div class="qa"><b>Why is it an admin dashboard?</b> It is restricted by role, gives an overview and links to the actions.</div>
+
+<h3>B10. Search</h3>
+<p><b>File:</b> <code>controllers/search.php</code>. Six <code>LIKE</code> queries (courses, course items, projects, tasks, project materials,
+people), 20 results each, all filtered by team; at least 2 characters; typed <code>%</code> and <code>_</code> are searched as normal characters.</p>
+
+<h2 class="pb">Part C. Questions the instructor may ask</h2>
+<div class="qa"><b>1. What is Campus?</b> A private study hub for one university team: courses with files, projects with plans and tasks, and deadlines.</div>
+<div class="qa"><b>2. Which technologies, and why no framework?</b> PHP 8, MySQL on XAMPP, HTML, CSS, a little JavaScript. Without a framework every line is ours to explain.</div>
+<div class="qa"><b>3. How is the code organised?</b> A route table calls a controller function; it checks, queries and calls a view.</div>
+<div class="qa"><b>4. Is it MVC?</b> Partly: controllers and views are separate; there are no model classes, the SQL is in the controllers.</div>
+<div class="qa"><b>5. Where are registration and login?</b> <code>/invite</code> and <code>/login</code>, both in <code>controllers/auth.php</code>.</div>
+<div class="qa"><b>6. How do roles work?</b> A column in <code>workspace_members</code>, checked by <code>require_role()</code> and the <code>can_*</code> functions on every request.</div>
+<div class="qa"><b>7. How many tables?</b> 17, plus <code>migrations</code>. See the final ERD.</div>
+<div class="qa"><b>8. What is a foreign key and cascade?</b> A column that must point to an existing row; cascade deletes the children with the parent.</div>
+<div class="qa"><b>9. How do you change the database later?</b> A new numbered migration file; we have 21.</div>
+<div class="qa"><b>10. How do you stop SQL injection?</b> Every query is prepared with <code>?</code> placeholders; input is never put into the SQL text.</div>
+<div class="qa"><b>11. How do you stop XSS?</b> <code>e()</code> on every printed value; links in notes are added only after escaping; uploaded HTML opens in a sandbox; a Content-Security-Policy allows only our own scripts.</div>
+<div class="qa"><b>12. How do you stop CSRF?</b> A random token in every form, checked first in every POST route.</div>
+<div class="qa"><b>13. How are passwords stored?</b> As hashes with <code>password_hash()</code>; nobody can read them back.</div>
+<div class="qa"><b>14. What stops password guessing?</b> After 5 wrong tries for one email, or 20 for any emails, from one computer, it waits 15 minutes.</div>
+<div class="qa"><b>15. How are uploads made safe?</b> Allowed types only, 20 MB each, stored outside <code>public/</code> under random names, sent only to the same team; the type is decided by our list, not by the file.</div>
+<div class="qa"><b>16. Why does an uploaded HTML file not run its scripts?</b> We send it with the header <code>Content-Security-Policy: sandbox</code>: the browser treats it as a stranger.</div>
+<div class="qa"><b>17. Where is validation?</b> In the <code>*_input()</code> functions (<code>course_input()</code>, <code>item_input()</code>, <code>task_input()</code>...), on the server. A failed form is shown again with what was typed.</div>
+<div class="qa"><b>18. Where is search, filter, sort?</b> Search: <code>/search</code>. Filter: the type tabs on a course, the archived list. Sort: deadlines by date, tasks by status and priority.</div>
+<div class="qa"><b>19. Is it responsive?</b> Yes: CSS media queries in <code>app.css</code> and the design system; grids become one column and the project rail becomes tabs on a phone.</div>
+<div class="qa"><b>20. How did you test it?</b> 104 automated checks that send real requests (<code>tests/run.php</code>), a crawl of every page as every role, and a manual checklist.</div>
+<div class="qa"><b>21. What happens if another team changes an id in the address?</b> 404: the query also checks <code>workspace_id</code>.</div>
+<div class="qa"><b>22. Why can a member not open /manage by typing it?</b> <code>require_role('owner', 'admin')</code> answers 403 on the server.</div>
+<div class="qa"><b>23. What is the class diagram, if there are no classes?</b> Logical classes: entities are tables, controllers are files of functions, helpers are shared functions.</div>
+<div class="qa"><b>24. What happens when the database is down?</b> A friendly error page; the details go to <code>storage/logs/php-error.log</code>, never to the visitor.</div>
+<div class="qa"><b>25. What are your known limits?</b> No "forgot password" (no email); photos are not resized; notes have no Markdown; assignments have no "submitted" mark; search reads every row (fine for one team).</div>
+
+<h2 class="pb">Part D. Requirements and tests</h2>
+<h3>D1. Checklist</h3>
+<table><tr><th style="width:54mm">Requirement</th><th>Where it is</th></tr>
+<tr><td>Registration, login, roles</td><td><code>controllers/auth.php</code>, <code>members.php</code>, <code>app/auth.php</code></td></tr>
+<tr><td>Responsive interface</td><td>media queries in <code>public/assets/app.css</code> and <code>ds/campus.css</code></td></tr>
+<tr><td>Database and CRUD</td><td>courses, items and files, projects, phases, requirements, tasks, checklists, comments, materials, notes</td></tr>
+<tr><td>Validation and error handling</td><td>the <code>*_input()</code> functions, <code>files_problem()</code>; 403, 404 and error pages; the error log</td></tr>
+<tr><td>Search, filter, sort</td><td><code>/search</code>; type tabs on a course; archived list; ordered deadlines and tasks</td></tr>
+<tr><td>Admin dashboard</td><td><code>/manage</code></td></tr>
+<tr><td>Basic security</td><td>prepared statements, <code>e()</code>, CSRF tokens, hashing, sign-in limit, private folders, upload rules, sandbox, CSP header</td></tr>
+<tr><td>Testing and documentation</td><td><code>tests/run.php</code>, <code>README.md</code>, <code>FEATURES.md</code>, <code>docs/</code>, <code>explanations/</code>, these reports</td></tr></table>
+<h3>D2. Tests</h3>
+<p>Run <code>C:\xampp\php\php.exe tests\run.php</code> in the <code>site</code> folder: it must end with "104 passed, 0 failed".
+Groups: sign in; members and roles; courses and items; files on course items; projects and tasks; the Project page; dashboard and search;
+profile and security; changing a password; removing and signing out. It uses temporary <code>zz-</code> data and deletes it.</p>
+<p>By hand: follow <code>explanations/try-everything.html</code> (with the demo accounts), once at phone width (F12, device toolbar).</p>
+
+<h2>Part E. Before the discussion</h2>
+<p>The detailed plan, with what each member reads, is <code>site/explanations/training-plan.html</code>.</p>
+<table><tr><th style="width:36mm">Session</th><th>Work</th></tr>
+<tr><td>0. Set up</td><td>Each member installs from <code>README.md</code>, loads the demo data and runs the tests (104 passed).</td></tr>
+<tr><td>1. Big picture</td><td>Together: the glossary, the journey of one request, the database, security, how we built it.</td></tr>
+<tr><td>2. Own pages</td><td>Alone: read your walkthroughs with the code open, click every button as admin and member, write a 5-line card per page.</td></tr>
+<tr><td>3. Teach-back</td><td>Each member explains their pages; the others ask from the question bank. Then everyone takes the quiz.</td></tr>
+<tr><td>4. Swap</td><td>Everyone explains a page they do not own.</td></tr>
+<tr><td>5. Mock discussion</td><td>Random questions to random people, "show me in the code", and a full run-through. No new features.</td></tr>
+<tr><td>On the day</td><td>Start Apache and MySQL early, sign in once, run the tests once, keep the diagrams and the cheat sheet open.</td></tr></table>
+</body></html>

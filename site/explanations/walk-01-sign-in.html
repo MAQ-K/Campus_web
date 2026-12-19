@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walkthrough: sign in, sign out, join by invitation · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Walkthrough: sign in, sign out, join by invitation</h1>
+    <p class="muted">Authentication: who are you? Files: app/controllers/auth.php, app/auth.php, views/login.php, views/invite.php.</p>
+
+    <figure class="shot"><img src="img/login.jpg" alt="The sign-in page" loading="lazy"><figcaption>The sign-in card (layout.php shows it to visitors who are not signed in).</figcaption></figure>
+    <h2>The routes</h2>
+    <table class="table routes"><tr><th>Method</th><th>Address</th><th>Function that runs</th></tr><tr><td><code>GET</code></td><td><code>/login</code></td><td><code>login_page()</code></td></tr><tr><td><code>POST</code></td><td><code>/login</code></td><td><code>login_submit()</code></td></tr><tr><td><code>POST</code></td><td><code>/logout</code></td><td><code>logout()</code></td></tr><tr><td><code>GET</code></td><td><code>/invite</code></td><td><code>invite_page()</code></td></tr><tr><td><code>POST</code></td><td><code>/invite</code></td><td><code>invite_submit()</code></td></tr></table>
+    <h2>Tables used</h2>
+    <p><code>users</code> (email, password_hash), <code>workspace_members</code> (role), <code>login_attempts</code> (wrong tries),
+      <code>invitations</code> (token_hash, expires_at, accepted_at).</p>
+
+    <h2>A. Signing in, step by step</h2>
+    <ol class="flow"><li><code>GET /login</code> &rarr; <code>login_page()</code> shows <code>views/login.php</code>: email, password and the hidden CSRF token.</li><li>Sara presses <strong>Sign in</strong> &rarr; the browser sends <code>POST /login</code>.</li><li><code>login_submit()</code> checks the CSRF token, then counts her wrong tries of the last 15 minutes.</li><li>It looks her up by email, <em>joined with</em> <code>workspace_members</code>: a removed member has no membership, so cannot sign in.</li><li><code>password_verify()</code> compares the typed password with the stored hash.</li><li>Wrong: the try is written to <code>login_attempts</code> and the form comes back with one message for both cases ("Wrong email or password").</li><li>Right: her old wrong tries are deleted, <code>sign_in()</code> gives her a new session id, and she is redirected to Home.</li></ol>
+    <figure class="code"><figcaption>app/controllers/auth.php · login_submit()</figcaption><pre><code>function login_submit(): void
+{
+    verify_csrf();
+    $email = mb_substr(trim(post(&#x27;email&#x27;)), 0, 190);
+    $ip    = $_SERVER[&#x27;REMOTE_ADDR&#x27;] ?? &#x27;&#x27;;
+
+    // Slow down guessing. Two limits, both over the last 15 minutes:
+    //  - 5 wrong passwords for this email from this computer (someone guessing one person&#x27;s password);
+    //  - 20 wrong passwords from this computer for ANY emails (someone trying one password on many people).
+    // We never block an email from every computer: then anyone could lock a teammate out on purpose.
+    $since = date(&#x27;Y-m-d H:i:s&#x27;, time() - 15 * 60);
+    $query = db()-&gt;prepare(
+        &#x27;SELECT COALESCE(SUM(email = ?), 0) AS this_email, COUNT(*) AS all_emails
+         FROM login_attempts WHERE ip = ? AND attempted_at &gt; ?&#x27;
+    );
+    $query-&gt;execute([$email, $ip, $since]);
+    $tries = $query-&gt;fetch();
+    if ($tries[&#x27;this_email&#x27;] &gt;= 5 || $tries[&#x27;all_emails&#x27;] &gt;= 20) {
+        view(&#x27;login&#x27;, [&#x27;title&#x27; =&gt; &#x27;Sign in&#x27;, &#x27;email&#x27; =&gt; $email,
+                       &#x27;error&#x27; =&gt; &#x27;Too many attempts. Wait 15 minutes and try again.&#x27;]);
+        return;
+    }
+
+    // The JOIN means a removed member (no membership) cannot sign in.
+    $query = db()-&gt;prepare(
+        &#x27;SELECT u.id, u.password_hash FROM users u
+         JOIN workspace_members m ON m.user_id = u.id
+         WHERE u.email = ?&#x27;
+    );
+    $query-&gt;execute([$email]);
+    $user = $query-&gt;fetch();
+
+    if (!$user || !password_verify(post(&#x27;password&#x27;), $user[&#x27;password_hash&#x27;])) {
+        db()-&gt;prepare(&#x27;INSERT INTO login_attempts (email, ip, attempted_at) VALUES (?, ?, ?)&#x27;)
+            -&gt;execute([$email, $ip, date(&#x27;Y-m-d H:i:s&#x27;)]);
+        // Rows older than a day are no use any more: delete them, so the table cannot grow forever.
+        db()-&gt;prepare(&#x27;DELETE FROM login_attempts WHERE attempted_at &lt; ?&#x27;)
+            -&gt;execute([date(&#x27;Y-m-d H:i:s&#x27;, time() - 86400)]);
+        // One message for both cases, so nobody can find out which emails have accounts.
+        view(&#x27;login&#x27;, [&#x27;title&#x27; =&gt; &#x27;Sign in&#x27;, &#x27;email&#x27; =&gt; $email, &#x27;error&#x27; =&gt; &#x27;Wrong email or password.&#x27;]);
+        return;
+    }
+
+    // Success: forget the wrong tries for this email from this computer.
+    db()-&gt;prepare(&#x27;DELETE FROM login_attempts WHERE email = ? AND ip = ?&#x27;)
+        -&gt;execute([$email, $ip]);
+
+    sign_in((int) $user[&#x27;id&#x27;]);
+    redirect(&#x27;/&#x27;);
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/auth.php · sign_in()</figcaption><pre><code>function sign_in(int $userId): void
+{
+    session_regenerate_id(true);          // a new session id, so an old stolen one is useless
+    unset($_SESSION[&#x27;csrf&#x27;]);             // and a new form token
+    $_SESSION[&#x27;user_id&#x27;] = $userId;
+}</code></pre></figure>
+    <div class="callout callout-info"><strong>Why one error message?</strong> If we said "no such email", anyone could find out which emails have accounts. <strong>Why a new session id?</strong> If someone planted or stole the old id, it becomes useless (session fixation).</div>
+
+    <h2>B. On every page after that: who is this?</h2>
+    <figure class="code"><figcaption>app/auth.php · current_user()</figcaption><pre><code>// The session only stores the user&#x27;s id. Name, role and workspace are read fresh from the
+// database, so a removed or changed member is affected at once. Returns null for a visitor.
+function current_user(): ?array
+{
+    static $user = false;                              // false = &quot;not looked up yet&quot;
+
+    if ($user === false) {
+        $user = null;
+        if (isset($_SESSION[&#x27;user_id&#x27;])) {
+            $query = db()-&gt;prepare(
+                &#x27;SELECT u.id, u.name, u.email, u.bio, u.avatar, m.role, m.workspace_id, w.name AS workspace_name
+                 FROM users u
+                 JOIN workspace_members m ON m.user_id = u.id
+                 JOIN workspaces w        ON w.id = m.workspace_id
+                 WHERE u.id = ?
+                 LIMIT 1&#x27;
+            );
+            $query-&gt;execute([$_SESSION[&#x27;user_id&#x27;]]);
+            $user = $query-&gt;fetch() ?: null;
+
+            // Note when they were last here, at most once every 5 minutes.
+            if ($user) {
+                db()-&gt;prepare(&#x27;UPDATE users SET last_seen_at = ? WHERE id = ? AND (last_seen_at IS NULL OR last_seen_at &lt; ?)&#x27;)
+                    -&gt;execute([date(&#x27;Y-m-d H:i:s&#x27;), $user[&#x27;id&#x27;], date(&#x27;Y-m-d H:i:s&#x27;, time() - 300)]);
+            }
+        }
+    }
+    return $user;
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/auth.php · require_login()</figcaption><pre><code>// Put this at the top of every page that needs a signed-in user.
+function require_login(): array
+{
+    $user = current_user();
+    if ($user === null) {
+        redirect(&#x27;/login&#x27;);
+    }
+    return $user;
+}</code></pre></figure>
+    <p>The session keeps only the user id. The name, role and workspace are read from the database on every request, so if the
+      owner removes Omar, his very next click finds no membership and he is sent to the sign-in page.
+      <code>static</code> means the lookup happens once per request even if many functions call <code>current_user()</code>.</p>
+
+    <h2>C. Signing out</h2>
+    <figure class="code"><figcaption>app/controllers/auth.php · logout()</figcaption><pre><code>function logout(): void
+{
+    verify_csrf();
+    $_SESSION = [];                        // forget everything about this visitor
+    session_regenerate_id(true);
+    redirect(&#x27;/login&#x27;);
+}</code></pre></figure>
+    <p>Sign out is a <strong>form button</strong> (POST with a CSRF token) in the account menu, not a link. Otherwise another
+      site could sign you out by putting our address in an image.</p>
+
+    <h2>D. CSRF: the hidden token in every form</h2>
+    <figure class="code"><figcaption>app/auth.php · csrf_token()</figcaption><pre><code>function csrf_token(): string
+{
+    if (empty($_SESSION[&#x27;csrf&#x27;])) {
+        $_SESSION[&#x27;csrf&#x27;] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION[&#x27;csrf&#x27;];
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/auth.php · csrf_field()</figcaption><pre><code>// Every form that changes data prints csrf_field() inside it (see app/views/login.php).
+function csrf_field(): string
+{
+    return &#x27;&lt;input type=&quot;hidden&quot; name=&quot;_token&quot; value=&quot;&#x27; . e(csrf_token()) . &#x27;&quot;&gt;&#x27;;
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/auth.php · verify_csrf()</figcaption><pre><code>// Call this FIRST in every POST function.
+function verify_csrf(): void
+{
+    if (!hash_equals(csrf_token(), post(&#x27;_token&#x27;))) {
+        http_response_code(403);
+        exit(&#x27;This form has expired. Go back, refresh the page and try again.&#x27;);
+    }
+}</code></pre></figure>
+    <p>The token is a 64-character random value stored in the session. Our own pages print it inside every form. Another website
+      cannot read our pages, so it cannot know the token; its forged form is refused with 403.
+      <code>hash_equals()</code> compares in constant time (no hints from timing).</p>
+
+    <h2>E. Joining by invitation (registration)</h2>
+    <p>Registration is <strong>invite-only</strong>: a manager creates an invitation on the Members page
+      (<a href="walk-07-members.html">walkthrough</a>), and the person opens the link <code>/invite?token=...</code>.</p>
+    <figure class="code"><figcaption>app/controllers/auth.php · find_invitation()</figcaption><pre><code>// Finds an invitation that is still usable: right token, not used, not expired.
+function find_invitation(string $token): ?array
+{
+    $query = db()-&gt;prepare(
+        &#x27;SELECT i.id, i.email, i.role, i.workspace_id, w.name AS workspace_name
+         FROM invitations i
+         JOIN workspaces w ON w.id = i.workspace_id
+         WHERE i.token_hash = ? AND i.accepted_at IS NULL AND i.expires_at &gt; ?&#x27;
+    );
+    $query-&gt;execute([hash(&#x27;sha256&#x27;, $token), date(&#x27;Y-m-d H:i:s&#x27;)]);   // we stored only the hash
+    return $query-&gt;fetch() ?: null;
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/auth.php · invite_submit()</figcaption><pre><code>function invite_submit(): void
+{
+    verify_csrf();
+    $token  = post(&#x27;token&#x27;);
+    $invite = find_invitation($token);
+    $name   = trim(post(&#x27;name&#x27;));
+    $error  = null;
+    $existing = false;
+
+    if ($invite) {
+        $error = account_error($name, post(&#x27;password&#x27;));
+
+        // An account may already exist: someone who was removed from the team earlier.
+        $query = db()-&gt;prepare(
+            &#x27;SELECT u.id, m.workspace_id FROM users u
+             LEFT JOIN workspace_members m ON m.user_id = u.id
+             WHERE u.email = ?&#x27;
+        );
+        $query-&gt;execute([$invite[&#x27;email&#x27;]]);
+        $existing = $query-&gt;fetch();
+        if ($existing &amp;&amp; $existing[&#x27;workspace_id&#x27;]) {
+            $error = &#x27;This email already has an account. Please sign in.&#x27;;
+        }
+    }
+
+    if (!$invite || $error) {
+        view(&#x27;invite&#x27;, [&#x27;title&#x27; =&gt; &#x27;Join&#x27;, &#x27;token&#x27; =&gt; $token, &#x27;invite&#x27; =&gt; $invite,
+                        &#x27;name&#x27; =&gt; $name, &#x27;error&#x27; =&gt; $error]);
+        return;
+    }
+
+    // A transaction: all three changes happen together, or none of them.
+    db()-&gt;beginTransaction();
+
+    $hash = password_hash(post(&#x27;password&#x27;), PASSWORD_DEFAULT);
+    if ($existing) {                                  // coming back: same account, new password
+        db()-&gt;prepare(&#x27;UPDATE users SET name = ?, password_hash = ? WHERE id = ?&#x27;)
+            -&gt;execute([$name, $hash, $existing[&#x27;id&#x27;]]);
+        $userId = (int) $existing[&#x27;id&#x27;];
+    } else {
+        db()-&gt;prepare(&#x27;INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)&#x27;)
+            -&gt;execute([$name, $invite[&#x27;email&#x27;], $hash]);
+        $userId = (int) db()-&gt;lastInsertId();
+    }
+
+    db()-&gt;prepare(&#x27;INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?, ?, ?)&#x27;)
+        -&gt;execute([$invite[&#x27;workspace_id&#x27;], $userId, $invite[&#x27;role&#x27;]]);
+
+    db()-&gt;prepare(&#x27;UPDATE invitations SET accepted_at = ? WHERE id = ?&#x27;)   // a link works only once
+        -&gt;execute([date(&#x27;Y-m-d H:i:s&#x27;), $invite[&#x27;id&#x27;]]);
+
+    db()-&gt;commit();
+
+    sign_in($userId);
+    redirect(&#x27;/&#x27;);
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/auth.php · account_error()</figcaption><pre><code>// Returns an error message for a new account, or null when everything is fine.
+function account_error(string $name, string $password): ?string
+{
+    if ($name === &#x27;&#x27; || mb_strlen($name) &gt; 100) {
+        return &#x27;Enter your name (up to 100 characters).&#x27;;
+    }
+    if (strlen($password) &lt; 8 || strlen($password) &gt; 72) {   // 72 is the most password_hash reads
+        return &#x27;The password must be 8 to 72 characters.&#x27;;
+    }
+    return null;
+}</code></pre></figure>
+    <ol class="flow"><li>The token from the link is hashed (SHA-256) and looked up: right hash, not used (<code>accepted_at IS NULL</code>), not expired.</li><li>The name and password are validated (<code>account_error()</code>; the browser also checks, but the server is what counts).</li><li>Three writes in one <strong>transaction</strong>: the user, the membership with the role chosen by the inviter, and "this invitation is used". All or nothing.</li><li>The new member is signed in and sent to Home.</li></ol>
+    <h2>F. The very first account</h2>
+    <p>With invite-only sign-up, somebody has to exist first. <code>database/create_owner.php</code> is run once in the terminal;
+      it creates the workspace and the owner in one transaction, and refuses to run if any account exists.</p>
+
+    <h2>Security on this page (say these in the discussion)</h2>
+    <ul>
+      <li>Passwords: <code>password_hash()</code> / <code>password_verify()</code> (bcrypt), never stored as text.</li>
+      <li>Sign-in limit: 5 wrong for one email from one computer, or 20 from one computer, in 15 minutes.</li>
+      <li>Same message for wrong email and wrong password.</li>
+      <li>New session id at sign-in; session cookie is <code>httponly</code> (JavaScript cannot read it) and <code>SameSite=Lax</code>.</li>
+      <li>CSRF token on sign-in, sign-out and the invitation form.</li>
+      <li>Invitation tokens: random, only the hash stored, single use, 7 days.</li>
+    </ul>
+    <h2>Questions you might be asked</h2>
+    <details><summary>Authentication or authorization?</summary><p>Authentication = who are you (this page). Authorization = what may you do (roles, checked by <code>require_role()</code> and the <code>can_*()</code> functions).</p></details><details><summary>Why not block an email after 5 wrong tries from anywhere?</summary><p>Then anyone could lock a teammate out on purpose by typing wrong passwords for their email. We count per email <em>and</em> computer, plus a wider limit per computer.</p></details><details><summary>Why store only the hash of the invitation token?</summary><p>If someone stole the database, they would still not have working links.</p></details><details><summary>Why a transaction when accepting?</summary><p>Without it, a failure in the middle could leave a user with no membership, or a used invitation with no user.</p></details><details><summary>What is the 72 in account_error()?</summary><p>bcrypt (what <code>password_hash</code> uses) reads only the first 72 bytes, so longer passwords would be silently cut.</p></details><details><summary>Can a visitor open a page by typing its address?</summary><p>No. Every private page starts with <code>require_login()</code>, which redirects to <code>/login</code>.</p></details>
+
+    <nav class="pager"><a href="build-story.html">&larr; How we built it</a><a href="index.html">All pages</a><a href="walk-02-home.html">Walkthrough: Home &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

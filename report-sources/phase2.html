@@ -1,0 +1,70 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Campus - Phase 2</title><link rel="stylesheet" href="common.css"></head><body>
+
+<div class="cover">
+  <h1>Campus</h1>
+  <div class="sub">A private study hub for a university team<br>Web Engineering Project</div>
+  <h2 style="border:none;margin-top:18mm">Phase 2: Final ERD, class diagram and site map</h2>
+  <p class="small" style="margin-top:20mm">Team members: M1, M2, M3, M4, M5, M6<br><br>Plain PHP 8 and MySQL on XAMPP · HTML, CSS, vanilla JavaScript<br>Campus © 2026 MA.ALQERSH (owner).</p>
+</div>
+
+<div class="box"><b>How the final design differs from Phase 1.</b> Phase 1 showed the 7 core tables. The final database has
+<b>17 tables</b> (plus <code>migrations</code>, which only records which files have run). Each change was added by a new numbered
+migration file (001 to 021), never by editing an old one: supporting tables for sign-in and management (<code>invitations</code>,
+<code>manager_notes</code>, <code>login_attempts</code>), the full Project page (<code>project_members</code>,
+<code>project_requirements</code>, <code>phases</code>, <code>checklist_items</code>, <code>task_comments</code>,
+<code>project_materials</code>, and new columns on <code>projects</code> and <code>tasks</code>), and files on course items
+(<code>item_files</code>). The ERD is drawn from the live database, so it matches the code exactly.</div>
+
+<div class="wide"><h2>1. Final ERD</h2><img src="../diagrams/05_final_erd.svg" alt="Final ERD"></div>
+
+<h2>1.1 The tables</h2>
+<table><tr><th style="width:46mm">Table</th><th>What it holds</th></tr>
+<tr><td><b>users</b></td><td>A person: name, email (unique), password hash, picture, short bio, last seen.</td></tr>
+<tr><td><b>workspaces</b></td><td>A team.</td></tr>
+<tr><td><b>workspace_members</b></td><td>Who is in which team, with the role (owner, admin, member). Many-to-many between users and workspaces.</td></tr>
+<tr><td><b>invitations</b></td><td>One-time invitation links: only the hash of the token, with an expiry (7 days).</td></tr>
+<tr><td><b>login_attempts</b></td><td>Recent wrong passwords (email, computer, time), to slow down guessing.</td></tr>
+<tr><td><b>manager_notes</b></td><td>Private notes for the owner and admins.</td></tr>
+<tr><td><b>courses</b>, <b>course_items</b></td><td>Courses, and their lectures, sections, assignments and extras (notes, optional due date).</td></tr>
+<tr><td><b>item_files</b></td><td>Files attached to a course item: the name people see, the random stored name, the size.</td></tr>
+<tr><td><b>projects</b></td><td>Name, description, status, start and due dates, and <code>archived_at</code> (archive = hide, not delete).</td></tr>
+<tr><td><b>project_members</b></td><td>The project's team. Many-to-many between projects and users; its key is the pair.</td></tr>
+<tr><td><b>project_requirements</b></td><td>What the project is graded on, each met or not.</td></tr>
+<tr><td><b>phases</b></td><td>The plan: ordered steps (position) with goal, dates and status.</td></tr>
+<tr><td><b>tasks</b></td><td>To-dos of a project: description, priority, status, due date, at most one assignee, optionally one phase.</td></tr>
+<tr><td><b>checklist_items</b>, <b>task_comments</b></td><td>Small steps inside a task; comments under a task.</td></tr>
+<tr><td><b>project_materials</b></td><td>A project's files, links and notes, in folders.</td></tr></table>
+
+<h2>1.2 Design decisions</h2>
+<table><tr><th style="width:50mm">Decision</th><th>Why</th></tr>
+<tr><td><code>workspace_id</code> on content tables</td><td>Every query filters by the signed-in user's team, so one team cannot read another's data by changing an id (it gets 404).</td></tr>
+<tr><td>Composite primary keys</td><td><code>workspace_members</code> and <code>project_members</code>: the same person cannot join the same team or project twice.</td></tr>
+<tr><td>Hashes for passwords and tokens</td><td>A leaked database gives neither passwords nor working invitation links.</td></tr>
+<tr><td><code>ENUM</code> columns</td><td>Role, type, status, priority and kind can only hold the listed values.</td></tr>
+<tr><td><code>ON DELETE CASCADE</code></td><td>Deleting a course removes its items and their file rows; deleting a project removes its phases, tasks, checklists, comments and materials.</td></tr>
+<tr><td><code>ON DELETE SET NULL</code></td><td>Deleting a phase keeps its tasks (with no phase). If an account were deleted, its tasks would become unassigned and
+its courses, items and projects would stay, with no author (the site never deletes accounts; removing a member keeps it).</td></tr>
+<tr><td>Files on the disk, names in the database</td><td>Uploads are kept in <code>storage/files/</code> (outside <code>public/</code>) under random names; the database keeps the real name. The code deletes the disk files before deleting the rows, because the database cannot.</td></tr>
+<tr><td>Removing a member keeps the account</td><td>Their earlier work keeps its author; without a membership they cannot sign in. Their tasks become unassigned and they leave every project team.</td></tr>
+<tr><td>Migrations</td><td>21 numbered SQL files, one statement each, run by <code>database/migrate.php</code>.</td></tr></table>
+
+<div class="wide tall"><h2>2. Class diagram</h2><img src="../diagrams/04_class_diagram.svg" alt="Class diagram"></div>
+
+<h2>2.1 About the class diagram</h2>
+<div class="box"><b>To say honestly:</b> Campus is written with plain PHP <i>functions</i>, not classes, and uses no framework.
+The diagram shows <b>logical classes</b> in three layers: an <b>entity</b> stands for a table (the data), a <b>controller</b> groups
+the functions of one file in <code>app/controllers/</code> (one function per page or action), and the <b>helpers</b> are the shared
+functions in <code>app/bootstrap.php</code>, <code>app/auth.php</code> and <code>app/uploads.php</code>. A filled diamond means
+"made of": the parts are deleted with the whole.</div>
+
+<div class="wide"><h2>3. Site map</h2><img src="../diagrams/06_site_map.svg" alt="Site map"></div>
+
+<h2>3.1 About the site map</h2>
+<ul><li>Visitors can reach only Sign in and Accept invitation; every other address sends them to Sign in.</li>
+<li>After signing in everyone lands on Home. The menu leads to Projects, Courses, Members and (for managers) Manage;
+the search icon leads to Search; the person's picture leads to Edit profile.</li>
+<li>Red boxes are for the owner and admins. The server checks the role on every request, so typing the address as a
+member gives 403.</li>
+<li>Files open from <code>/file</code> and <code>/item/file</code> in a new tab, only for the same team.</li>
+<li>Every address is one line in the route table in <code>public/index.php</code>.</li></ul>
+</body></html>

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 10: Search · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 10: Search</h1>
+    <p class="muted">One box in the top bar searches courses, items, projects, tasks and people.</p>
+    <div class="callout callout-warn later"><strong>Changed later:</strong> Search now also covers task descriptions and project materials (six groups). See <a href="walk-10-search.html">the search walkthrough</a>.</div>
+    <h2>LIKE</h2>
+<pre><code>$like = '%' . addcslashes($q, '%_\\') . '%';
+... WHERE workspace_id = ? AND title LIKE ?</code></pre>
+    <p><code>%web%</code> means "web anywhere in the text". The visitor's word is sent as a <code>?</code> value, never glued into
+      the SQL. <code>addcslashes()</code> makes a typed <code>%</code> an ordinary character.</p>
+    <h2>One loop, five searches</h2>
+    <p>The queries sit in an array with their group name. A single loop runs them and keeps the groups that found something.</p>
+    <h2>Questions you might be asked</h2>
+    <details><summary>Why GET and not POST?</summary><p>Searching changes nothing, and the address can be bookmarked or shared.</p></details>
+    <details><summary>Can another team's data appear?</summary><p>No. Each query filters by your <code>workspace_id</code>, and a test checks it.</p></details>
+    <details><summary>What about SQL injection?</summary><p>Prepared statements keep the typed text separate from the SQL.</p></details>
+    <details><summary>Would LIKE be fast with a million rows?</summary><p>No. With a leading <code>%</code> the database reads every row. A full-text index would be the next step.</p></details>
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walkthrough: Projects and the Project page · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Walkthrough: Projects and the Project page</h1>
+    <p class="muted">The biggest page of the site. Files: controllers/projects.php, controllers/phases.php, views/projects.php, project.php and its parts (project_plan, project_timeline, project_tasks, project_materials, project_calendar).</p>
+
+    <figure class="shot"><img src="img/projects.jpg" alt="The Projects page" loading="lazy"><figcaption>Projects: a card per project with progress; archived projects are listed apart.</figcaption></figure>
+    <h2>The routes</h2>
+    <table class="table routes"><tr><th>Method</th><th>Address</th><th>Function that runs</th></tr><tr><td><code>GET</code></td><td><code>/projects</code></td><td><code>projects_page()</code></td></tr><tr><td><code>POST</code></td><td><code>/projects</code></td><td><code>project_create()</code></td></tr><tr><td><code>GET</code></td><td><code>/project</code></td><td><code>project_page()</code></td></tr><tr><td><code>GET</code></td><td><code>/project/edit</code></td><td><code>project_edit_page()</code></td></tr><tr><td><code>POST</code></td><td><code>/project/update</code></td><td><code>project_update()</code></td></tr><tr><td><code>POST</code></td><td><code>/project/delete</code></td><td><code>project_delete()</code></td></tr><tr><td><code>POST</code></td><td><code>/project/archive</code></td><td><code>project_archive()</code></td></tr></table>
+    <table class="table routes"><tr><th>Method</th><th>Address</th><th>Function that runs</th></tr><tr><td><code>POST</code></td><td><code>/requirement</code></td><td><code>requirement_create()</code></td></tr><tr><td><code>POST</code></td><td><code>/requirement/toggle</code></td><td><code>requirement_toggle()</code></td></tr><tr><td><code>POST</code></td><td><code>/requirement/delete</code></td><td><code>requirement_delete()</code></td></tr><tr><td><code>POST</code></td><td><code>/phase</code></td><td><code>phase_create()</code></td></tr><tr><td><code>GET</code></td><td><code>/phase/edit</code></td><td><code>phase_edit_page()</code></td></tr><tr><td><code>POST</code></td><td><code>/phase/update</code></td><td><code>phase_update()</code></td></tr><tr><td><code>POST</code></td><td><code>/phase/move</code></td><td><code>phase_move()</code></td></tr><tr><td><code>POST</code></td><td><code>/phase/delete</code></td><td><code>phase_delete()</code></td></tr></table>
+    <h2>Who may do what</h2>
+    <table class="table"><tr><th>See everything, comment</th><td>Everyone in the team</td></tr><tr><th>Add / edit / archive / delete a project; phases; requirements; tasks; checklist lines; materials</th><td>Owner and admins</td></tr><tr><th>Tick a task or its checklist lines</th><td>Only the person the task is assigned to (<code>can_tick()</code>)</td></tr></table>
+    <h2>Tables</h2>
+    <table class="table"><tr><th><code>projects</code></th><td>name, description, status (active / on_hold / done), starts_on, due_on, archived_at</td></tr><tr><th><code>project_members</code></th><td>the team: many-to-many between projects and users, key = (project_id, user_id)</td></tr><tr><th><code>phases</code></th><td>the plan: position (order), name, goal, dates, status</td></tr><tr><th><code>project_requirements</code></th><td>what the project is graded on: text, is_done</td></tr><tr><th><code>tasks</code>, <code>checklist_items</code>, <code>task_comments</code></th><td>see <a href="walk-05-tasks.html">tasks walkthrough</a></td></tr><tr><th><code>project_materials</code></th><td>files, links, notes in folders: see <a href="walk-06-files.html">files walkthrough</a></td></tr></table>
+
+    <h2>Adding a project</h2>
+    <figure class="code"><figcaption>app/controllers/projects.php · project_input()</figcaption><pre><code>// Reads the project form. Returns [the values, an error message or null].
+function project_input(array $me): array
+{
+    $project = [
+        &#x27;name&#x27;        =&gt; trim(post(&#x27;name&#x27;)),
+        &#x27;description&#x27; =&gt; trim(str_replace(&quot;\r\n&quot;, &quot;\n&quot;, post(&#x27;description&#x27;))),
+        &#x27;status&#x27;      =&gt; post(&#x27;status&#x27;),
+        &#x27;starts_on&#x27;   =&gt; post(&#x27;starts_on&#x27;),
+        &#x27;due_on&#x27;      =&gt; post(&#x27;due_on&#x27;),
+        // The ticked team boxes. Only ids of people in MY team are kept: the form can be forged.
+        &#x27;team&#x27;        =&gt; array_values(array_intersect(
+            array_map(&#x27;intval&#x27;, array_column(team_members($me), &#x27;id&#x27;)),
+            array_map(&#x27;intval&#x27;, is_array($_POST[&#x27;team&#x27;] ?? null) ? $_POST[&#x27;team&#x27;] : [])
+        )),
+    ];
+
+    $error = null;
+    if ($project[&#x27;name&#x27;] === &#x27;&#x27; || mb_strlen($project[&#x27;name&#x27;]) &gt; 150) {
+        $error = &#x27;Enter a project name (up to 150 characters).&#x27;;
+    } elseif (mb_strlen($project[&#x27;description&#x27;]) &gt; 5000) {
+        $error = &#x27;The description can be up to 5000 characters.&#x27;;
+    } elseif (!isset(project_statuses()[$project[&#x27;status&#x27;]])) {
+        $error = &#x27;Choose a status.&#x27;;
+    } elseif (($project[&#x27;starts_on&#x27;] !== &#x27;&#x27; &amp;&amp; !valid_date($project[&#x27;starts_on&#x27;], &#x27;Y-m-d&#x27;))
+              || ($project[&#x27;due_on&#x27;] !== &#x27;&#x27; &amp;&amp; !valid_date($project[&#x27;due_on&#x27;], &#x27;Y-m-d&#x27;))) {
+        $error = &#x27;Enter real dates, or leave them empty.&#x27;;
+    } elseif ($project[&#x27;starts_on&#x27;] !== &#x27;&#x27; &amp;&amp; $project[&#x27;due_on&#x27;] !== &#x27;&#x27; &amp;&amp; $project[&#x27;due_on&#x27;] &lt; $project[&#x27;starts_on&#x27;]) {
+        $error = &#x27;The due date cannot be before the start date.&#x27;;   // &#x27;Y-m-d&#x27; text compares like dates
+    }
+    return [$project, $error];
+}</code></pre></figure>
+    <p>Two checks worth explaining:</p>
+    <ul>
+      <li><strong>The team boxes can be forged.</strong> <code>array_intersect()</code> keeps only the ids that are really in my team. Someone who adds <code>team[]=999</code> to the request gets nothing.</li>
+      <li><strong>Dates:</strong> each must be real, and the due date cannot be before the start. <code>'2026-12-31' &lt; '2027-01-05'</code> works as text because the format is year-month-day.</li>
+    </ul>
+    <figure class="code"><figcaption>app/controllers/projects.php · project_create()</figcaption><pre><code>function project_create(): void
+{
+    verify_csrf();
+    $me = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);
+    [$project, $error] = project_input($me);
+
+    if ($error) {
+        show_projects($me, $project, $error);
+        return;
+    }
+
+    db()-&gt;prepare(&#x27;INSERT INTO projects (workspace_id, name, description, status, starts_on, due_on, created_by)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)&#x27;)
+        -&gt;execute([$me[&#x27;workspace_id&#x27;], $project[&#x27;name&#x27;], $project[&#x27;description&#x27;], $project[&#x27;status&#x27;],
+                   $project[&#x27;starts_on&#x27;] ?: null, $project[&#x27;due_on&#x27;] ?: null, $me[&#x27;id&#x27;]]);
+    $id = (int) db()-&gt;lastInsertId();
+    save_project_team($id, $project[&#x27;team&#x27;]);
+
+    flash(&#x27;Project added. Plan its phases next.&#x27;);
+    redirect(&#x27;/project?id=&#x27; . $id);
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/projects.php · save_project_team()</figcaption><pre><code>// Replaces the team: delete the old rows, add one row per ticked person.
+function save_project_team(int $projectId, array $userIds): void
+{
+    db()-&gt;prepare(&#x27;DELETE FROM project_members WHERE project_id = ?&#x27;)-&gt;execute([$projectId]);
+    $add = db()-&gt;prepare(&#x27;INSERT INTO project_members (project_id, user_id) VALUES (?, ?)&#x27;);
+    foreach ($userIds as $userId) {
+        $add-&gt;execute([$projectId, $userId]);
+    }
+}</code></pre></figure>
+    <p>Saving the team = delete the old rows, insert one row per ticked person. Simple, and always correct.</p>
+
+    <h2>Archive vs delete</h2>
+    <figure class="code"><figcaption>app/controllers/projects.php · project_archive()</figcaption><pre><code>// Archive (archive=1) hides a project from Home and the project list; archive=0 brings it back.
+// Nothing is deleted. The value is sent, not flipped, so pressing twice changes nothing.
+function project_archive(): void
+{
+    verify_csrf();
+    $me      = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);
+    $project = find_project($me, (int) post(&#x27;id&#x27;));
+    $archive = post(&#x27;archive&#x27;) === &#x27;1&#x27;;
+
+    db()-&gt;prepare(&#x27;UPDATE projects SET archived_at = ? WHERE id = ? AND workspace_id = ?&#x27;)
+        -&gt;execute([$archive ? date(&#x27;Y-m-d H:i:s&#x27;) : null, $project[&#x27;id&#x27;], $me[&#x27;workspace_id&#x27;]]);
+
+    flash($archive ? &#x27;Project archived. It is hidden from Home; restore it any time.&#x27; : &#x27;Project restored.&#x27;);
+    redirect(&#x27;/project?id=&#x27; . $project[&#x27;id&#x27;]);
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/projects.php · project_delete()</figcaption><pre><code>function project_delete(): void
+{
+    verify_csrf();
+    $me      = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);
+    $project = find_project($me, (int) post(&#x27;id&#x27;));
+
+    // The database deletes the rows that belong to the project (tasks, phases, materials... ON DELETE CASCADE),
+    // but it cannot delete uploaded files from the disk, so we do that first.
+    delete_stored_files(&#x27;SELECT file_name FROM project_materials WHERE project_id = ? AND file_name IS NOT NULL&#x27;,
+                          [$project[&#x27;id&#x27;]]);
+    db()-&gt;prepare(&#x27;DELETE FROM projects WHERE id = ? AND workspace_id = ?&#x27;)
+        -&gt;execute([$project[&#x27;id&#x27;], $me[&#x27;workspace_id&#x27;]]);
+
+    flash(&#x27;Project deleted.&#x27;);
+    redirect(&#x27;/projects&#x27;);
+}</code></pre></figure>
+    <p>Archive only fills <code>archived_at</code> with a date: the project leaves Home and the card list, nothing is lost,
+      Restore empties it again. The form sends the wanted value (1 or 0) instead of "flip", so a double click changes nothing.
+      Delete removes the row; CASCADE removes its tasks, phases, requirements, materials, checklists and comments; we delete the uploaded files first.</p>
+
+    <h2>The Project page: one controller gathers everything</h2>
+    <figure class="shot"><img src="img/project.jpg" alt="The full Project page" loading="lazy"><figcaption>The Project page (Sara, admin): band, Brief, Requirements, Plan, Phases, Timeline, Tasks per person, Materials, Calendar.</figcaption></figure>
+    <figure class="code"><figcaption>app/controllers/projects.php · show_project()</figcaption><pre><code>// Draws the Project page. $form names the add form that failed (&#x27;task&#x27;, &#x27;phase&#x27;, &#x27;link&#x27;...), so the page
+// opens that form again with what was typed ($old) and the error message.
+function show_project(array $me, array $project, string $form = &#x27;&#x27;, array $old = [], ?string $error = null): void
+{
+    $id = (int) $project[&#x27;id&#x27;];
+    $ws = (int) $me[&#x27;workspace_id&#x27;];
+
+    // Tasks with their person, phase and checklist counts. Open first, then high priority, then by date.
+    $query = db()-&gt;prepare(
+        &#x27;SELECT t.*, u.name AS assignee_name, u.avatar AS assignee_avatar, ph.name AS phase_name,
+                (SELECT COUNT(*) FROM checklist_items c WHERE c.task_id = t.id) AS check_total,
+                (SELECT COUNT(*) FROM checklist_items c WHERE c.task_id = t.id AND c.is_done = 1) AS check_done
+         FROM tasks t
+         LEFT JOIN users u ON u.id = t.assignee_id
+         LEFT JOIN phases ph ON ph.id = t.phase_id
+         WHERE t.project_id = ? AND t.workspace_id = ?
+         ORDER BY t.status, t.priority DESC, t.due_at IS NULL, t.due_at, t.id&#x27;
+    );
+    $query-&gt;execute([$id, $ws]);
+    $tasks = $query-&gt;fetchAll();
+
+    $query = db()-&gt;prepare(&#x27;SELECT * FROM project_requirements WHERE project_id = ? AND workspace_id = ? ORDER BY id&#x27;);
+    $query-&gt;execute([$id, $ws]);
+    $requirements = $query-&gt;fetchAll();
+
+    // Materials: &quot;General&quot; (no folder) first, then the folders A to Z.
+    $query = db()-&gt;prepare(
+        &#x27;SELECT m.*, u.name AS author FROM project_materials m
+         LEFT JOIN users u ON u.id = m.created_by
+         WHERE m.project_id = ? AND m.workspace_id = ?
+         ORDER BY m.folder IS NOT NULL, m.folder, m.title&#x27;
+    );
+    $query-&gt;execute([$id, $ws]);
+    $materials = $query-&gt;fetchAll();
+
+    // The add-task form can be opened already filled in: &quot;+ New&quot; under a person or a phase links here
+    // with ?assignee=5 or ?phase=3.
+    if ($form === &#x27;&#x27; &amp;&amp; (isset($_GET[&#x27;assignee&#x27;]) || isset($_GET[&#x27;phase&#x27;]))) {
+        $form = &#x27;task&#x27;;
+        $old  = [&#x27;assignee_id&#x27; =&gt; (string) (int) ($_GET[&#x27;assignee&#x27;] ?? &#x27;&#x27;), &#x27;phase_id&#x27; =&gt; (string) (int) ($_GET[&#x27;phase&#x27;] ?? &#x27;&#x27;)];
+    }
+
+    view(&#x27;project&#x27;, [&#x27;title&#x27; =&gt; $project[&#x27;name&#x27;], &#x27;me&#x27; =&gt; $me, &#x27;project&#x27; =&gt; $project,
+                     &#x27;team&#x27; =&gt; project_team($me, $id), &#x27;phases&#x27; =&gt; project_phases($id),
+                     &#x27;tasks&#x27; =&gt; $tasks, &#x27;requirements&#x27; =&gt; $requirements, &#x27;materials&#x27; =&gt; $materials,
+                     &#x27;members&#x27; =&gt; team_members($me), &#x27;calendar&#x27; =&gt; project_calendar($project, $tasks),
+                     &#x27;form&#x27; =&gt; $form, &#x27;old&#x27; =&gt; $old, &#x27;error&#x27; =&gt; $error]);
+}</code></pre></figure>
+    <p>Several queries, one <code>view()</code>. The template <code>views/project.php</code> draws the band, brief and requirements, then
+      places the five parts with <code>render()</code>:</p>
+    <figure class="code"><figcaption>app/views/project.php</figcaption><pre><code>&lt;?= render(&#x27;project_plan&#x27;, [&#x27;me&#x27; =&gt; $me, &#x27;project&#x27; =&gt; $project, &#x27;phases&#x27; =&gt; $phases, &#x27;tasks&#x27; =&gt; $tasks, &#x27;current&#x27; =&gt; $current] + $formData) ?&gt;
+&lt;?php if ($phases): ?&gt;
+  &lt;?= render(&#x27;project_timeline&#x27;, [&#x27;project&#x27; =&gt; $project, &#x27;phases&#x27; =&gt; $phases]) ?&gt;
+&lt;?php endif; ?&gt;
+&lt;?= render(&#x27;project_tasks&#x27;, [&#x27;me&#x27; =&gt; $me, &#x27;project&#x27; =&gt; $project, &#x27;team&#x27; =&gt; $team, &#x27;tasks&#x27; =&gt; $tasks,
+                             &#x27;members&#x27; =&gt; $members, &#x27;phases&#x27; =&gt; $phases] + $formData) ?&gt;
+&lt;?= render(&#x27;project_materials&#x27;, [&#x27;me&#x27; =&gt; $me, &#x27;project&#x27; =&gt; $project, &#x27;materials&#x27; =&gt; $materials] + $formData) ?&gt;
+&lt;?= render(&#x27;project_calendar&#x27;, [&#x27;project&#x27; =&gt; $project, &#x27;calendar&#x27; =&gt; $calendar]) ?&gt;</code></pre></figure>
+    <p><strong>A failed form opens again:</strong> <code>show_project($me, $project, 'phase', $old, $error)</code>. The word
+      <code>'phase'</code> tells the page which add box to open, with what was typed and the error.</p>
+
+    <h2>Phases: the plan</h2>
+    <figure class="code"><figcaption>app/controllers/phases.php · project_phases()</figcaption><pre><code>// A project&#x27;s phases in order, each with how many tasks it has and how many are done.
+function project_phases(int $projectId): array
+{
+    $query = db()-&gt;prepare(
+        &quot;SELECT ph.*, COUNT(t.id) AS task_total, COALESCE(SUM(t.status = &#x27;done&#x27;), 0) AS task_done
+         FROM phases ph
+         LEFT JOIN tasks t ON t.phase_id = ph.id
+         WHERE ph.project_id = ?
+         GROUP BY ph.id
+         ORDER BY ph.position, ph.id&quot;
+    );
+    $query-&gt;execute([$projectId]);
+    return $query-&gt;fetchAll();
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/phases.php · current_phase()</figcaption><pre><code>// The phase that is happening now: the first one in progress, else the first not started. Null when all are done.
+function current_phase(array $phases): ?array
+{
+    foreach ($phases as $phase) {
+        if ($phase[&#x27;status&#x27;] === &#x27;in_progress&#x27;) {
+            return $phase;
+        }
+    }
+    foreach ($phases as $phase) {
+        if ($phase[&#x27;status&#x27;] === &#x27;not_started&#x27;) {
+            return $phase;
+        }
+    }
+    return null;
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/phases.php · phase_move()</figcaption><pre><code>// Moves a phase one place up (dir=up) or down (dir=down) by swapping it with its neighbour.
+// Then every phase is numbered again 1, 2, 3..., so two phases can never end up with the same position.
+function phase_move(): void
+{
+    verify_csrf();
+    $me     = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);
+    $phase  = find_phase($me, (int) post(&#x27;id&#x27;));
+    $phases = project_phases((int) $phase[&#x27;project_id&#x27;]);
+
+    $here  = array_search($phase[&#x27;id&#x27;], array_column($phases, &#x27;id&#x27;));
+    $there = post(&#x27;dir&#x27;) === &#x27;up&#x27; ? $here - 1 : $here + 1;
+    if (isset($phases[$there])) {
+        [$phases[$here], $phases[$there]] = [$phases[$there], $phases[$here]];
+        $save = db()-&gt;prepare(&#x27;UPDATE phases SET position = ? WHERE id = ?&#x27;);
+        foreach ($phases as $number =&gt; $each) {
+            $save-&gt;execute([$number + 1, $each[&#x27;id&#x27;]]);
+        }
+    }
+    redirect(&#x27;/project?id=&#x27; . $phase[&#x27;project_id&#x27;] . &#x27;#phases&#x27;);
+}</code></pre></figure>
+    <p>Moving a phase swaps it with its neighbour in the list, then numbers every phase again 1, 2, 3... so two phases can never
+      share a position. Deleting a phase keeps its tasks: <code>tasks.phase_id</code> has <code>ON DELETE SET NULL</code>.</p>
+
+    <h2>Requirements</h2>
+    <figure class="code"><figcaption>app/controllers/phases.php · requirement_toggle()</figcaption><pre><code>// done=1 ticks it, done=0 unticks it. The value is sent, not flipped, so a double click changes nothing.
+function requirement_toggle(): void
+{
+    verify_csrf();
+    $me          = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);
+    $requirement = find_requirement($me, (int) post(&#x27;id&#x27;));
+
+    db()-&gt;prepare(&#x27;UPDATE project_requirements SET is_done = ? WHERE id = ?&#x27;)
+        -&gt;execute([post(&#x27;done&#x27;) === &#x27;1&#x27; ? 1 : 0, $requirement[&#x27;id&#x27;]]);
+    redirect(&#x27;/project?id=&#x27; . $requirement[&#x27;project_id&#x27;] . &#x27;#requirements&#x27;);
+}</code></pre></figure>
+
+    <h2>The timeline (no chart library)</h2>
+    <figure class="code"><figcaption>app/views/project_timeline.php</figcaption><pre><code>    // The chart runs from the earliest date to the latest (the project&#x27;s own start and due dates count too).
+    $min   = min(array_merge(array_column($dated, &#x27;from&#x27;), $project[&#x27;starts_on&#x27;] ? [strtotime($project[&#x27;starts_on&#x27;])] : []));
+    $max   = max(array_merge(array_column($dated, &#x27;to&#x27;), $project[&#x27;due_on&#x27;] ? [strtotime($project[&#x27;due_on&#x27;])] : []));
+    $span  = ($max - $min) / $day + 1;            // how many days are shown, both ends included
+    $place = fn (int $time) =&gt; round(($time - $min) / $day / $span * 100, 2);   // a date -&gt; % from the left</code></pre></figure>
+    <p>Each bar is a <code>&lt;span&gt;</code> with <code>left</code> and <code>width</code> in percent. A 100-day project, a phase
+      from day 25 to day 49 &rarr; <code>left: 25%; width: 25%</code>. A red line marks today.</p>
+
+    <h2>The calendar</h2>
+    <figure class="code"><figcaption>app/controllers/projects.php · project_calendar()</figcaption><pre><code>// The month calendar on the Project page: which tasks are due on which day of one month.
+// ?month=2026-12 picks the month; without it, this month. Weeks start on Monday.
+function project_calendar(array $project, array $tasks): array
+{
+    $asked = $_GET[&#x27;month&#x27;] ?? &#x27;&#x27;;
+    $month = is_string($asked) &amp;&amp; valid_date($asked, &#x27;Y-m&#x27;)
+        ? new DateTime($asked . &#x27;-01&#x27;)
+        : new DateTime(&#x27;first day of this month&#x27;);
+    $month-&gt;setTime(0, 0);
+
+    $start = (clone $month)-&gt;modify(&#x27;monday this week&#x27;);                           // first square of the grid
+    $end   = (clone $month)-&gt;modify(&#x27;last day of this month&#x27;)-&gt;modify(&#x27;sunday this week&#x27;)-&gt;modify(&#x27;+1 day&#x27;);
+
+    // &#x27;Y-m-d&#x27; =&gt; list of entries. A task shows on the day it is due; the project&#x27;s own due date too.
+    $days = [];
+    foreach ($tasks as $task) {
+        if ($task[&#x27;due_at&#x27;]) {
+            $days[date(&#x27;Y-m-d&#x27;, strtotime($task[&#x27;due_at&#x27;]))][] = $task;
+        }
+    }
+    if ($project[&#x27;due_on&#x27;]) {
+        $days[$project[&#x27;due_on&#x27;]][] = [&#x27;id&#x27; =&gt; 0, &#x27;title&#x27; =&gt; &#x27;Project due&#x27;, &#x27;status&#x27; =&gt; $project[&#x27;status&#x27;] === &#x27;done&#x27; ? &#x27;done&#x27; : &#x27;todo&#x27;,
+                                       &#x27;due_at&#x27; =&gt; $project[&#x27;due_on&#x27;] . &#x27; 23:59:00&#x27;];
+    }
+    return [&#x27;month&#x27; =&gt; $month, &#x27;start&#x27; =&gt; $start, &#x27;end&#x27; =&gt; $end, &#x27;days&#x27; =&gt; $days];
+}</code></pre></figure>
+    <p><code>?month=2026-12</code> picks the month (checked with <code>valid_date</code>). The grid starts on the Monday before the
+      1st and ends on the Sunday after the last day. Each task is put on the day it is due.</p>
+
+    <figure class="shot"><img src="img/phone_project.jpg" alt="The project page on a phone" loading="lazy"><figcaption>The same page at phone width (390 px): one column, the section rail becomes a row of tabs.</figcaption></figure>
+    <h2>Questions you might be asked</h2>
+    <details><summary>Why a table for the team instead of a column?</summary><p>A project has many people and a person is on many projects: many-to-many needs a table in between. Its key is the pair, so nobody is on a team twice.</p></details><details><summary>What does archive do that delete does not?</summary><p>It keeps everything. It only sets <code>archived_at</code>; Restore clears it.</p></details><details><summary>How is "Phase 3 of 4 · Build" found?</summary><p><code>current_phase()</code>: the first phase in progress, else the first not started.</p></details><details><summary>What happens to tasks when their phase is deleted?</summary><p>They stay, with no phase (ON DELETE SET NULL).</p></details><details><summary>Can a member add a phase by sending a POST by hand?</summary><p>No: <code>require_role('owner', 'admin')</code> answers 403. A test checks it.</p></details><details><summary>Is the page fast with so many queries?</summary><p>About 8 small queries, each filtered by project and workspace: fine for a team. Checklist counts use small subqueries.</p></details>
+
+    <nav class="pager"><a href="walk-03-courses.html">&larr; Walkthrough: Courses, a course, its items and files</a><a href="index.html">All pages</a><a href="walk-05-tasks.html">Walkthrough: tasks, the Task page, checklist, comments &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

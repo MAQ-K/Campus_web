@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The journey of one request · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>The journey of one request</h1>
+    <p class="muted">From a click in the browser to the page on the screen, through the real files.</p>
+
+    <div class="callout callout-info"><strong>Read this page first.</strong> Every page of the site works in exactly this way. If you understand one request from the click to the screen, you understand 80% of the project.</div>
+    <h2>The example</h2>
+    <p>Sara is signed in. She clicks <strong>Courses</strong>, then <strong>CS301</strong>. Her browser asks for
+      <code>http://localhost/campus-web/site/course?id=2</code>. What happens, file by file:</p>
+    <ol class="flow"><li><strong>Apache</strong> receives the request. <code>site/.htaccess</code> sends it into <code>site/public/</code>.</li><li><code>public/.htaccess</code>: is <code>/course</code> a real file (like a CSS file)? No &rarr; run <code>public/index.php</code>.</li><li><code>index.php</code> loads <code>app/bootstrap.php</code> (settings, errors, security headers, session, helpers) and every file in <code>app/controllers/</code>.</li><li>It looks up <code>"GET /course"</code> in the <strong>route table</strong> and finds the function name <code>course_page</code>. It calls it.</li><li><code>course_page()</code> calls <code>require_login()</code>: no session &rarr; redirect to <code>/login</code>. Signed in &rarr; it gets Sara's row (id, name, role, workspace).</li><li><code>find_course()</code> reads course 2 <em>only if it is in Sara's workspace</em>; otherwise the 404 page.</li><li><code>show_course()</code> reads the items (with a prepared query) and calls <code>view('course', [...])</code>.</li><li><code>view()</code> runs the template <code>app/views/course.php</code> (HTML with the values, each through <code>e()</code>), then puts that HTML inside <code>app/views/layout.php</code> (top bar, footer) and sends it.</li><li>The browser receives the HTML, then asks for the CSS, JS and pictures in <code>public/assets/</code> (real files, served directly).</li></ol>
+    <h2>1. The two .htaccess files (Apache rules)</h2>
+    <figure class="code"><figcaption>site/.htaccess</figcaption><pre><code>RewriteEngine On
+RewriteRule ^$ public/ [L]
+RewriteRule (.*) public/$1 [L]</code></pre></figure>
+    <figure class="code"><figcaption>site/public/.htaccess</figcaption><pre><code>RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule ^ - [L]
+RewriteRule ^ index.php [L]</code></pre></figure>
+    <p>Result: only files inside <code>public/</code> can ever be sent to a browser. <code>.env</code> (the database password),
+      <code>app/</code>, <code>database/</code> and <code>storage/</code> (uploaded files) are unreachable. Try
+      <code>/campus-web/site/.env</code>: "Page not found".</p>
+
+    <h2>2. public/index.php: the router</h2>
+    <figure class="code"><figcaption>public/index.php (the start)</figcaption><pre><code>require dirname(__DIR__) . &#x27;/app/bootstrap.php&#x27;;
+foreach (glob(ROOT . &#x27;/app/controllers/*.php&#x27;) as $file) {   // load all controller files
+    require $file;
+}
+
+// The path the visitor asked for, without the BASE folder: &quot;/campus-web/site/courses&quot; -&gt; &quot;/courses&quot;
+$path = parse_url($_SERVER[&#x27;REQUEST_URI&#x27;], PHP_URL_PATH);
+$path = &#x27;/&#x27; . trim(substr($path, strlen(BASE)), &#x27;/&#x27;);
+define(&#x27;PATH&#x27;, $path);                                   // the menu uses it to mark the open page</code></pre></figure>
+    <figure class="code"><figcaption>public/index.php (the end)</figcaption><pre><code>$handler = $routes[$_SERVER[&#x27;REQUEST_METHOD&#x27;] . &#x27; &#x27; . $path] ?? &#x27;not_found&#x27;;
+$handler();</code></pre></figure>
+    <p><code>$routes</code> is an array of <code>"METHOD /path" =&gt; "function name"</code> (60+ lines, one per action, see the
+      <a href="cheat-sheet.html">cheat sheet</a>). <code>??</code> means "if there is no such key, use <code>not_found</code>".
+      <code>$handler()</code> calls the function whose name is in the variable.</p>
+
+    <h2>3. app/bootstrap.php: runs before every page</h2>
+    <p>Five jobs, in this order: read settings (<code>.env</code>, <code>config/app.php</code>), set up errors, compute
+      <code>BASE</code> (the folder the site lives in), send security headers and start the session, define helpers.</p>
+    <figure class="code"><figcaption>app/bootstrap.php (security headers + session)</figcaption><pre><code>// 4. Security headers (the browser enforces these) and the session ---------
+if (PHP_SAPI !== &#x27;cli&#x27;) {
+    header(&#x27;X-Frame-Options: DENY&#x27;);              // nobody can put our pages inside their &lt;iframe&gt;
+    header(&#x27;X-Content-Type-Options: nosniff&#x27;);    // the browser must trust the file type we send
+    header(&#x27;Referrer-Policy: same-origin&#x27;);
+    header(&quot;Content-Security-Policy: default-src &#x27;self&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com; &quot;
+        . &quot;font-src https://fonts.gstatic.com; img-src &#x27;self&#x27; data:; script-src &#x27;self&#x27;; frame-ancestors &#x27;none&#x27;&quot;);
+    ini_set(&#x27;session.use_strict_mode&#x27;, &#x27;1&#x27;);
+    session_set_cookie_params([&#x27;path&#x27; =&gt; BASE . &#x27;/&#x27;, &#x27;httponly&#x27; =&gt; true, &#x27;samesite&#x27; =&gt; &#x27;Lax&#x27;,
+                               &#x27;secure&#x27; =&gt; !empty($_SERVER[&#x27;HTTPS&#x27;])]);
+    session_start();                              // gives us $_SESSION (who is signed in, flash messages)</code></pre></figure>
+    <p>The helpers every page uses:</p>
+    <table class="table"><tr><th><code>e($x)</code></th><td>Escape for HTML: <code>&lt;</code> becomes <code>&amp;lt;</code>. Used on every printed value.</td></tr><tr><th><code>url('/courses')</code></th><td>Adds BASE: <code>/campus-web/site/courses</code>.</td></tr><tr><th><code>redirect('/x')</code></th><td>Sends a 302 to another page and stops.</td></tr><tr><th><code>db()</code></th><td>The database connection (made once per request).</td></tr><tr><th><code>view(name, data)</code> / <code>render(name, data)</code></th><td>Build a page from a template.</td></tr><tr><th><code>flash()</code> / <code>take_flash()</code></th><td>A message for the next page.</td></tr><tr><th><code>not_found()</code></th><td>The 404 page.</td></tr><tr><th><code>valid_date()</code>, <code>due_label()</code>, <code>icon()</code>, <code>avatar()</code>, <code>linked()</code></th><td>Small display and check helpers.</td></tr></table>
+    <figure class="code"><figcaption>app/bootstrap.php · e()</figcaption><pre><code>// e() = escape. EVERY value printed in a page goes through it, so a name like &lt;script&gt;
+// shows as text instead of running as code (this stops XSS attacks).
+function e($value): string
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES, &#x27;UTF-8&#x27;);
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/bootstrap.php · db()</figcaption><pre><code>// db() gives the connection to the database (PDO). It connects the FIRST time it is called and
+// then hands back the same connection, so one page never opens two. Login details come from .env.
+function db(): PDO
+{
+    static $pdo = null;                           // &quot;static&quot; = the value is kept between calls
+
+    if ($pdo === null) {
+        $pdo = new PDO(
+            &#x27;mysql:host=&#x27; . env_value(&#x27;DB_HOST&#x27;, &#x27;127.0.0.1&#x27;)
+                . &#x27;;dbname=&#x27; . env_value(&#x27;DB_NAME&#x27;, &#x27;campus_web&#x27;) . &#x27;;charset=utf8mb4&#x27;,
+            env_value(&#x27;DB_USER&#x27;, &#x27;root&#x27;),
+            env_value(&#x27;DB_PASS&#x27;, &#x27;&#x27;),
+            [
+                PDO::ATTR_ERRMODE            =&gt; PDO::ERRMODE_EXCEPTION,   // a wrong query stops with an error
+                PDO::ATTR_DEFAULT_FETCH_MODE =&gt; PDO::FETCH_ASSOC,         // rows come as [&#x27;name&#x27; =&gt; ...]
+                PDO::ATTR_EMULATE_PREPARES   =&gt; false,                    // the database itself fills in the ?
+            ]
+        );
+    }
+    return $pdo;
+}</code></pre></figure>
+
+    <h2>4. The controller: app/controllers/items.php</h2>
+    <figure class="code"><figcaption>app/controllers/items.php · course_page()</figcaption><pre><code>function course_page(): void
+{
+    $me = require_login();
+    show_course($me, find_course($me, (int) ($_GET[&#x27;id&#x27;] ?? 0)));
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/courses.php · find_course()</figcaption><pre><code>// The course with this id in MY workspace, or the &quot;not found&quot; page.
+function find_course(array $me, int $id): array
+{
+    $query = db()-&gt;prepare(&#x27;SELECT * FROM courses WHERE id = ? AND workspace_id = ?&#x27;);
+    $query-&gt;execute([$id, $me[&#x27;workspace_id&#x27;]]);
+    return $query-&gt;fetch() ?: not_found();
+}</code></pre></figure>
+    <p>Two ideas here, used on every page:</p>
+    <ul>
+      <li><strong>Sign-in first:</strong> <code>require_login()</code> is the first line of every private page.</li>
+      <li><strong>Team check in SQL:</strong> <code>WHERE id = ? AND workspace_id = ?</code>. Someone from another team who types
+        <code>?id=2</code> gets "not found": we never even admit the course exists. <code>(int)</code> turns <code>?id=abc</code> into 0, which finds nothing.</li>
+    </ul>
+    <figure class="code"><figcaption>app/controllers/items.php · show_course()</figcaption><pre><code>// The Course page. ?type=lecture shows only that type.
+function show_course(array $me, array $course, array $old = [], ?string $error = null): void
+{
+    $type = $_GET[&#x27;type&#x27;] ?? &#x27;&#x27;;
+    $sql  = &#x27;SELECT * FROM course_items WHERE course_id = ? AND workspace_id = ?&#x27;;
+    $values = [$course[&#x27;id&#x27;], $me[&#x27;workspace_id&#x27;]];
+
+    if (in_array($type, item_types(), true)) {
+        $sql     .= &#x27; AND type = ?&#x27;;
+        $values[] = $type;
+    } else {
+        $type = &#x27;&#x27;;
+    }
+
+    $query = db()-&gt;prepare($sql . &#x27; ORDER BY due_at IS NULL, due_at, id&#x27;);   // deadlines first
+    $query-&gt;execute($values);
+    $items = $query-&gt;fetchAll();
+
+    view(&#x27;course&#x27;, [&#x27;title&#x27; =&gt; $course[&#x27;code&#x27;], &#x27;me&#x27; =&gt; $me, &#x27;course&#x27; =&gt; $course, &#x27;items&#x27; =&gt; $items,
+                    &#x27;files&#x27; =&gt; item_files($me, array_column($items, &#x27;id&#x27;)),
+                    &#x27;type&#x27; =&gt; $type, &#x27;old&#x27; =&gt; $old, &#x27;error&#x27; =&gt; $error]);
+}</code></pre></figure>
+
+    <h2>5. view() and render(): turning data into HTML</h2>
+    <figure class="code"><figcaption>app/bootstrap.php · view()</figcaption><pre><code>// Renders app/views/&lt;name&gt;.php and puts it inside app/views/layout.php.
+function view(string $name, array $data = []): void
+{
+    $content = render($name, $data);
+    echo render(&#x27;layout&#x27;, [&#x27;content&#x27; =&gt; $content] + $data);
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/bootstrap.php · render()</figcaption><pre><code>// Runs one template file and RETURNS its HTML as text (instead of printing it).
+// Its own variables have long names on purpose: a page may pass &#x27;name&#x27;, and EXTR_SKIP would
+// silently ignore it if this function already had a $name.
+function render(string $viewName, array $viewData = []): string
+{
+    extract($viewData, EXTR_SKIP);                // turns [&#x27;title&#x27; =&gt; &#x27;Home&#x27;] into the variable $title
+    ob_start();                                   // start catching output
+    require ROOT . &quot;/app/views/$viewName.php&quot;;
+    return ob_get_clean();                        // stop catching, give back what was printed
+}</code></pre></figure>
+    <p><code>extract()</code> turns <code>['course' =&gt; ..., 'items' =&gt; ...]</code> into the variables <code>$course</code> and
+      <code>$items</code> inside the template. <code>ob_start()</code> catches what the template prints so it can be returned as text,
+      then placed in the layout where it says <code>&lt;?= $content ?&gt;</code>.</p>
+    <figure class="code"><figcaption>app/views/course.php (the first lines)</figcaption><pre><code>&lt;header class=&quot;band&quot;&gt;
+  &lt;div&gt;
+    &lt;nav class=&quot;band-crumb&quot; aria-label=&quot;Breadcrumb&quot;&gt;&lt;a href=&quot;&lt;?= e(url(&#x27;/courses&#x27;)) ?&gt;&quot;&gt;Courses&lt;/a&gt;&lt;span aria-hidden=&quot;true&quot;&gt;/&lt;/span&gt;&lt;span&gt;&lt;?= e($course[&#x27;code&#x27;]) ?&gt;&lt;/span&gt;&lt;/nav&gt;
+    &lt;p class=&quot;band-kicker&quot;&gt;&lt;?= e($course[&#x27;code&#x27;]) ?&gt;&lt;/p&gt;
+    &lt;h1 class=&quot;band-title&quot;&gt;&lt;?= e($course[&#x27;name&#x27;]) ?&gt;&lt;/h1&gt;
+    &lt;?php if ($course[&#x27;instructor&#x27;] !== &#x27;&#x27;): ?&gt;&lt;p class=&quot;band-sub&quot;&gt;&lt;?= e($course[&#x27;instructor&#x27;]) ?&gt;&lt;/p&gt;&lt;?php endif; ?&gt;</code></pre></figure>
+
+    <h2>6. A request that CHANGES something (POST)</h2>
+    <p>Saving a form follows a fixed recipe. Every POST function in the project has these steps, in this order:</p>
+    <ol class="flow"><li><code>verify_csrf()</code>: the form must carry our secret token (otherwise 403).</li><li><code>require_login()</code> or <code>require_role('owner', 'admin')</code>: who may do this (otherwise redirect or 403).</li><li><code>find_...()</code>: the thing being changed must be in <em>my</em> workspace (otherwise 404).</li><li><code>..._input()</code>: read and validate the form. If there is an error, show the form again with what was typed and the message, and stop.</li><li>Write to the database with a prepared query.</li><li><code>flash('Saved.')</code> then <code>redirect()</code> (POST/Redirect/GET: pressing F5 will not save twice).</li></ol>
+    <figure class="code"><figcaption>app/controllers/courses.php · course_create()</figcaption><pre><code>function course_create(): void
+{
+    verify_csrf();
+    $me = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);
+    [$course, $error] = course_input($me);
+
+    if ($error) {
+        show_courses($me, $course, $error);
+        return;
+    }
+
+    // We checked the code above, but two people could add the same code at the same moment.
+    // The database&#x27;s UNIQUE rule then refuses the second one (error 1062): show it as a normal form error.
+    try {
+        db()-&gt;prepare(&#x27;INSERT INTO courses (workspace_id, code, name, instructor, created_by) VALUES (?, ?, ?, ?, ?)&#x27;)
+            -&gt;execute([$me[&#x27;workspace_id&#x27;], $course[&#x27;code&#x27;], $course[&#x27;name&#x27;], $course[&#x27;instructor&#x27;], $me[&#x27;id&#x27;]]);
+    } catch (PDOException $exception) {
+        if (($exception-&gt;errorInfo[1] ?? 0) !== 1062) {
+            throw $exception;                              // any other problem is a real error
+        }
+        show_courses($me, $course, &#x27;There is already a course with this code.&#x27;);
+        return;
+    }
+
+    flash(&#x27;Course added.&#x27;);
+    redirect(&#x27;/courses&#x27;);
+}</code></pre></figure>
+    <div class="callout callout-info">The <a href="../../diagrams/03_sequence_add_lecture.png">sequence diagram</a> in the Phase 1 report draws this same recipe for "add a lecture with a file".</div>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>Is this MVC?</summary><p>In spirit, yes: the <em>controllers</em> are the functions in <code>app/controllers/</code>, the <em>views</em> are the templates in <code>app/views/</code>, and the <em>model</em> is the database with the queries in the controller functions. We did not write model classes: the code is procedural, so there is less to explain.</p></details><details><summary>Why does every request go through index.php?</summary><p>So the setup (security headers, session, error handling) happens in one place and no page can forget it. This is the front controller pattern.</p></details><details><summary>What if someone types an address that does not exist?</summary><p>It is not in <code>$routes</code>, so <code>not_found</code> runs: a 404 page.</p></details><details><summary>Where is the HTML for the top bar?</summary><p><code>app/views/layout.php</code>. Every page is placed inside it by <code>view()</code>.</p></details><details><summary>Why redirect after saving?</summary><p>If we showed a page straight after a POST, pressing F5 would send the form again and save twice. After a redirect, F5 only reloads a GET.</p></details><details><summary>What does <code>(int)</code> do in <code>(int) ($_GET['id'] ?? 0)</code>?</summary><p>Turns the text from the address into a number. <code>?id=abc</code> becomes 0, which matches no row: 404.</p></details>
+
+    <nav class="pager"><a href="glossary.html">&larr; Words you need</a><a href="index.html">All pages</a><a href="build-story.html">How we built it &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

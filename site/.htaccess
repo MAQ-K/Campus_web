@@ -1,0 +1,5 @@
+# Send EVERY request into public/. This is what keeps app/, config/, database/ and .env
+# from ever being reachable in a browser: only files inside public/ can be served.
+RewriteEngine On
+RewriteRule ^$ public/ [L]
+RewriteRule (.*) public/$1 [L]

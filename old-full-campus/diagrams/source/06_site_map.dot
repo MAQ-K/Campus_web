@@ -1,0 +1,19 @@
+digraph SM {
+ graph [rankdir=TB,fontname=Helvetica,fontsize=22,label="Campus - Site map (the 7 chosen pages in blue)",labelloc=t,pad=0.4,nodesep=0.35,ranksep=0.7,splines=polyline];
+ node [shape=box,style="rounded,filled",fillcolor="#EEEEEE",fontname=Helvetica,fontsize=11,margin="0.15,0.08"];
+ edge [fontname=Helvetica,fontsize=9,color="#555555"];
+ login [label="Login\n/login",fillcolor="#F4C7C3"]; invite [label="Accept invite\n/invite?token=...\n(registration)",fillcolor="#F4C7C3"]; reset [label="Reset password\n/reset?token=...",fillcolor="#F4C7C3"];
+ home [label="HOME / Dashboard\n/",fillcolor="#C9DAF8",penwidth=2]; courses [label="COURSES\n/courses",fillcolor="#C9DAF8",penwidth=2]; course [label="COURSE\n/course?id=N\n(tabs: lectures, sections,\nassignments, extra)",fillcolor="#C9DAF8",penwidth=2];
+ item [label="Item page\n/item?id=N\n(files, comments)"]; itemform [label="Item form (popup)\n/items/new, /items/edit"]; cform [label="Course form (popup)\n/courses/new, /courses/edit\nmanagers only",fillcolor="#F8D7D9"];
+ projects [label="Projects list\n/projects",fillcolor="#C9DAF8"]; project [label="PROJECT\n/project?id=N\n(brief, phases, tasks, timeline)",fillcolor="#C9DAF8",penwidth=2]; task [label="Task page\n/task?id=N"];
+ members [label="MEMBERS\n/members",fillcolor="#C9DAF8",penwidth=2]; profile [label="EDIT PROFILE\n/profile",fillcolor="#C9DAF8",penwidth=2]; manage [label="MANAGER DASHBOARD\n/manage\nowner and admin only",fillcolor="#F8D7D9",penwidth=2,color="#B3141B"];
+ ann [label="Announcements\n/announcements"]; cal [label="Calendar\n/calendar"]; search [label="Search\n/search"]; events [label="Events\n/events"];
+ mpop [label="Manager popups\n/content/new, /invites/new,\n/notifications/new",fillcolor="#F8D7D9"]; err [label="403 / 404 pages",fillcolor="#FFFFFF"];
+ login -> home [label="success"]; invite -> login [label="password set"]; reset -> login;
+ home -> courses; home -> projects; home -> members; home -> profile; home -> ann; home -> cal; home -> search; home -> events;
+ home -> manage [style=dashed,color="#B3141B",label="managers"];
+ courses -> course; course -> item; course -> itemform [style=dashed]; courses -> cform [style=dashed,color="#B3141B"];
+ projects -> project; project -> task; home -> project [style=dotted];
+ members -> profile [label="edit profile"]; manage -> mpop [style=dashed,color="#B3141B"]; manage -> members; manage -> ann;
+ home -> err [style=invis];
+}

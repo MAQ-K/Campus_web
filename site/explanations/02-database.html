@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 2: Database · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 2: Database</h1>
+    <p class="muted">PHP can now talk to MySQL, and the first three tables exist.</p>
+    <div class="callout callout-warn later"><strong>Changed later:</strong> The database now has <strong>17 tables</strong> from 21 migrations (the 26 in an early report was the full Campus; the reports were redone). See <a href="walk-11-database.html">the database walkthrough</a>.</div>
+
+    <h2>Set it up on your computer</h2>
+    <ol class="flow">
+      <li>Start <strong>Apache</strong> and <strong>MySQL</strong> in the XAMPP control panel.</li>
+      <li>Copy <code>.env.example</code> and name the copy <code>.env</code>.</li>
+      <li>Open a terminal in the <code>site</code> folder and run:</li>
+    </ol>
+<pre><code>C:\xampp\php\php.exe database\migrate.php</code></pre>
+    <p>It prints the files it applied. Running it again prints "Nothing to do". Creating the first user is explained in <a href="03-sign-in.html">Step 3</a>.</p>
+
+    <h2>The three tables</h2>
+    <table class="table">
+      <tr><th><code>users</code></th><td>One row per person: name, email, password hash, short bio.</td></tr>
+      <tr><th><code>workspaces</code></th><td>One row per team space.</td></tr>
+      <tr><th><code>workspace_members</code></th><td>Who is in which workspace, with which role (owner, admin, member).</td></tr>
+    </table>
+    <p><strong>Why a third table?</strong> One user can be in many workspaces, and one workspace has many users. This is a
+      <em>many-to-many</em> relation, and it needs a table in the middle. The role lives there, because the same person can be
+      an admin in one workspace and a member in another.</p>
+
+    <h2>Words in the SQL</h2>
+    <table class="table">
+      <tr><th>PRIMARY KEY</th><td>The value that identifies a row. In <code>workspace_members</code> it is the pair (workspace, user), so nobody joins twice.</td></tr>
+      <tr><th>FOREIGN KEY</th><td>This number must exist in another table. A membership cannot point to a missing user.</td></tr>
+      <tr><th>ON DELETE CASCADE</th><td>If the user or workspace is deleted, its memberships are deleted too.</td></tr>
+      <tr><th>UNIQUE</th><td>No two rows may have the same email.</td></tr>
+    </table>
+
+    <h2>db(), the connection</h2>
+<pre><code>function db(): PDO
+{
+    static $pdo = null;
+    if ($pdo === null) {
+        $pdo = new PDO(/* host, database, user, password from .env */);
+    }
+    return $pdo;
+}</code></pre>
+    <ul>
+      <li><strong>PDO</strong> is PHP's built-in way to use a database.</li>
+      <li><code>static</code> keeps the connection, so a page connects only once.</li>
+      <li><code>ERRMODE_EXCEPTION</code>: a wrong query stops with an error instead of failing silently.</li>
+      <li><code>FETCH_ASSOC</code>: a row arrives as <code>$row['email']</code>.</li>
+    </ul>
+
+    <h2>The rule for every query</h2>
+<pre><code>$query = db()-&gt;prepare('SELECT * FROM users WHERE email = ?');
+$query-&gt;execute([$email]);
+$user = $query-&gt;fetch();</code></pre>
+    <p>The SQL and the value travel separately, so whatever a visitor types is only ever treated as a value. Gluing input into
+      the SQL text would allow <strong>SQL injection</strong>. (No page uses this yet; sign-in will in Step 3.)</p>
+
+    <h2>Migrations</h2>
+    <p>A <em>migration</em> is a numbered file that changes the database. Everyone on the team runs the same files and gets the same tables.</p>
+    <ol class="flow">
+      <li><code>migrate.php</code> creates the <code>campus_web</code> database if it is missing.</li>
+      <li>It reads the <code>migrations</code> table: which files already ran?</li>
+      <li>It runs only the new ones, in number order, and writes down each one.</li>
+    </ol>
+    <p>To change a table later, we add a new file. We never edit an old one, because computers that already ran it would not run it again.</p>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>Why not create the tables in phpMyAdmin?</summary><p>Then each computer could end up different. The files are a written history that anyone can replay.</p></details>
+    <details><summary>Why only three tables? The report shows 26.</summary><p>The report describes the full Campus app. We add only the tables our pages need, and will update the diagrams at the end.</p></details>
+    <details><summary>Why one statement per file?</summary><p>If something fails, we know exactly which one, and it is not marked as done.</p></details>
+    <details><summary>Can someone run migrate.php from the browser?</summary><p>No. It is outside <code>public/</code>, so the browser gets "Page not found".</p></details>
+    <details><summary>Why is the database password in .env?</summary><p>So it stays out of the code that we share.</p></details>
+
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

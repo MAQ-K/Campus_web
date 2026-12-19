@@ -1,0 +1,34 @@
+sequenceDiagram
+    participant P0 as Member
+    participant P1 as Browser
+    participant P2 as index.php (router)
+    participant P3 as item_create() (items.php)
+    participant P4 as auth.php (helpers)
+    participant P5 as uploads.php
+    participant P6 as Database
+    participant P7 as storage/files (disk)
+    P0->>P1: fills "Add an item": Lecture, title, slides.pdf, presses Add item
+    P1->>P2: POST /item?course=5 (multipart: fields, _token, files[])
+    P2->>P3: runs the function listed for "POST /item"
+    P3->>P4: require_login()
+    P4->>P6: SELECT the signed-in user and their team
+    P6-->>P4: user row (with workspace_id and role)
+    P4-->>P3: $me
+    P3->>P6: find_course(): SELECT ... WHERE id = ? AND workspace_id = ?
+    P6-->>P3: course row (else 404 page)
+    P3->>P5: upload_too_big()?
+    P5-->>P3: no
+    P3->>P4: verify_csrf(): is _token right?
+    P3->>P3: item_input(): type, title 1-200, notes, real date
+    P3->>P5: files_problem(): each file 20 MB or less, type in FILE_TYPES
+    P5-->>P3: null = all fine
+    P3->>P6: INSERT INTO course_items (...) VALUES (?, ?, ...)
+    P3->>P5: store_file(slides.pdf)
+    P5->>P7: move_uploaded_file() under a new random name
+    P5-->>P3: "9f3a...c1.pdf"
+    P3->>P6: INSERT INTO item_files (item_id, title, file_name, size)
+    P3->>P3: flash('Item added with 1 file.')
+    P3-->>P1: 302 redirect to /course?id=5
+    P1->>P2: GET /course?id=5
+    P2-->>P1: the course page: the lecture with its PDF chip
+    P1-->>P0: sees "Item added with 1 file."

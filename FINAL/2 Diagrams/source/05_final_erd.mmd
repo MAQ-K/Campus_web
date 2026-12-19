@@ -1,0 +1,166 @@
+erDiagram
+    workspaces ||--o{ invitations : "has"
+    workspaces ||--o{ manager_notes : "has"
+    workspaces ||--o{ workspace_members : "has"
+    users ||--o{ workspace_members : "joins"
+    workspaces ||--o{ courses : "has"
+    courses ||--o{ course_items : "has"
+    course_items ||--o{ item_files : "has"
+    workspaces ||--o{ projects : "has"
+    projects ||--o{ phases : "has"
+    projects ||--o{ project_requirements : "has"
+    projects ||--o{ project_materials : "has"
+    projects ||--o{ project_members : "team"
+    users ||--o{ project_members : "is on"
+    projects ||--o{ tasks : "has"
+    phases |o--o{ tasks : "groups"
+    tasks ||--o{ checklist_items : "has"
+    tasks ||--o{ task_comments : "has"
+    users |o--o{ tasks : "assignee"
+    checklist_items {
+        int id PK
+        int task_id FK
+        varchar text
+        tinyint is_done
+        int created_by FK
+    }
+    courses {
+        int id PK
+        int workspace_id FK
+        varchar code
+        varchar name
+        varchar instructor
+        int created_by FK
+    }
+    course_items {
+        int id PK
+        int workspace_id FK
+        int course_id FK
+        enum type
+        varchar title
+        text body
+        datetime due_at
+        int created_by FK
+    }
+    invitations {
+        int id PK
+        int workspace_id FK
+        varchar email
+        enum role
+        char token_hash UK
+        int invited_by FK
+        datetime expires_at
+        datetime accepted_at
+    }
+    item_files {
+        int id PK
+        int workspace_id FK
+        int item_id FK
+        varchar title
+        varchar file_name
+        int size_bytes
+        int created_by FK
+        datetime created_at
+    }
+    login_attempts {
+        int id PK
+        varchar email
+        varchar ip
+        datetime attempted_at
+    }
+    manager_notes {
+        int id PK
+        int workspace_id FK
+        varchar body
+        int created_by FK
+        datetime created_at
+    }
+    phases {
+        int id PK
+        int workspace_id FK
+        int project_id FK
+        smallint position
+        varchar name
+        text goal
+        date starts_on
+        date ends_on
+        enum status
+        int created_by FK
+    }
+    projects {
+        int id PK
+        int workspace_id FK
+        varchar name
+        text description
+        enum status
+        date starts_on
+        date due_on
+        int created_by FK
+        datetime archived_at
+    }
+    project_materials {
+        int id PK
+        int workspace_id FK
+        int project_id FK
+        enum kind
+        varchar folder
+        varchar title
+        varchar url
+        text body
+        varchar file_name
+        int size_bytes
+        int created_by FK
+        datetime created_at
+    }
+    project_members {
+        int project_id PK
+        int user_id PK
+    }
+    project_requirements {
+        int id PK
+        int workspace_id FK
+        int project_id FK
+        varchar text
+        tinyint is_done
+        int created_by FK
+    }
+    tasks {
+        int id PK
+        int workspace_id FK
+        int project_id FK
+        int phase_id FK
+        varchar title
+        text description
+        enum status
+        enum priority
+        int assignee_id FK
+        datetime due_at
+        int created_by FK
+    }
+    task_comments {
+        int id PK
+        int workspace_id FK
+        int task_id FK
+        text body
+        int created_by FK
+        datetime created_at
+    }
+    users {
+        int id PK
+        varchar name
+        varchar email UK
+        varchar password_hash
+        varchar avatar
+        varchar bio
+        datetime last_seen_at
+    }
+    workspaces {
+        int id PK
+        varchar name
+    }
+    workspace_members {
+        int workspace_id PK
+        int user_id PK
+        enum role
+        datetime joined_at
+    }

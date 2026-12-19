@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 16: The full Project page · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 16: The full Project page</h1>
+    <p class="muted">The Project page now does what the original Campus project page does: a team, a plan with phases,
+      a timeline, requirements, a page for each task with a checklist and comments, files and links, and a calendar.</p>
+    <div class="callout callout-warn later"><strong>Changed later:</strong> Files are now up to 20 MB each and HTML files open in a sandbox (Step 17).</div>
+
+    <h2>What is on the page, top to bottom</h2>
+    <table class="table">
+      <tr><th>Band</th><td>Name, status, start and due dates, the current phase ("Phase 3 of 4 · Build"), the team's
+        pictures and the progress bar. Managers get New task, Edit, Archive and Delete.</td></tr>
+      <tr><th>Rail</th><td>The buttons at the left (a row of tabs on a phone) jump to each section. The one you are
+        looking at is marked in red. Plain links to <code>#plan</code>, <code>#tasks</code>...; JavaScript only adds the mark.</td></tr>
+      <tr><th>Brief</th><td>The project description, in a box that opens on click.</td></tr>
+      <tr><th>Requirements</th><td>What the project is graded on, one line each. Managers tick them off.</td></tr>
+      <tr><th>Plan</th><td>The phases as steps joined by arrows (done, now, next), then one card per phase with its goal,
+        dates, progress and tasks. Managers add, edit, move up/down and delete phases.</td></tr>
+      <tr><th>Timeline</th><td>One bar per phase between its dates, a red line for today.</td></tr>
+      <tr><th>Tasks</th><td>One column per team member (you first), then "Not assigned". A task shows its priority,
+        phase, checklist count and due date. Its title opens the Task page.</td></tr>
+      <tr><th>Materials</th><td>Files, links and notes, one card per folder. Managers upload, add, rename, move and delete.</td></tr>
+      <tr><th>Calendar</th><td>The month with each task on its due day. Arrows go to the next or previous month.</td></tr>
+    </table>
+    <p>The <strong>Task page</strong> shows the facts (status, priority, person, due date, phase), the description, the
+      checklist and the comments.</p>
+
+    <h2>Eight new migrations (013-020)</h2>
+    <p>Two add columns to old tables: projects get <code>starts_on</code> and <code>archived_at</code>; tasks get
+      <code>phase_id</code>, <code>description</code> and <code>priority</code>. Six are new tables:
+      <code>project_members</code>, <code>project_requirements</code>, <code>phases</code>, <code>checklist_items</code>,
+      <code>task_comments</code> and <code>project_materials</code>. We never edit an old migration; a change is always a new file.</p>
+    <p>Every new table hangs off a project or a task with <code>ON DELETE CASCADE</code>: delete the project and the database
+      removes its phases, tasks, checklists, comments and materials by itself. Deleting a <em>phase</em> is different:
+      <code>ON DELETE SET NULL</code> keeps its tasks, with no phase.</p>
+
+    <h2>Who can do what</h2>
+    <ul>
+      <li>Everyone in the team sees everything and can comment.</li>
+      <li>The owner and admins change the project, phases, requirements, tasks, checklist lines and materials
+        (<code>require_role('owner', 'admin')</code>).</li>
+      <li>Only the person a task is assigned to ticks it and its checklist lines, not even an admin (<code>can_tick</code>).</li>
+      <li>A comment is deleted by the person who wrote it, or a manager (<code>can_delete_item</code>).</li>
+      <li>Every query checks <code>workspace_id</code>, so another team gets "404 not found".</li>
+    </ul>
+
+    <h2>Code walk-through: three ideas worth explaining</h2>
+    <h3>1. Moving a phase</h3>
+    <p><code>phase_move()</code> loads the phases in order, swaps the one you clicked with its neighbour, then saves the
+      positions again as 1, 2, 3... Numbering everything again means two phases can never end up with the same position.</p>
+    <h3>2. The timeline without a chart library</h3>
+    <p>Each bar is a <code>&lt;span&gt;</code> with <code>left</code> and <code>width</code> in percent. If the project lasts
+      100 days and a phase runs from day 25 to day 49, the bar gets <code>left: 25%; width: 25%</code>.</p>
+    <h3>3. A failed form opens again</h3>
+    <p>The page has several add forms. When one fails, the controller calls
+      <code>show_project($me, $project, 'phase', $old, $error)</code>: the word <code>'phase'</code> tells the page which form
+      to open again, with what was typed and the error message.</p>
+
+    <h2>Uploaded files: the safety rules</h2>
+    <ul>
+      <li>Only a list of allowed types (PDF, Word, PowerPoint, Excel, text, zip, pictures). A <code>.php</code> file is refused.</li>
+      <li>10 MB per file (20 MB since Step 17). If the files are so big that PHP throws the form away, we still show a clear message.</li>
+      <li>Files are kept in <code>storage/files/</code>, outside <code>public/</code>, under a random name we choose.
+        The browser cannot reach them directly.</li>
+      <li><code>/file?id=N</code> sends a file only to someone in the same team. Only PDFs and pictures open in the tab;
+        everything else is downloaded, so an uploaded web page can never run inside our site.
+        (Step 17: text files open too, and web pages open inside a browser <em>sandbox</em>, where their scripts cannot run.)</li>
+      <li>Links must start with <code>http://</code> or <code>https://</code>: a <code>javascript:</code> link would run code when clicked.</li>
+    </ul>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>Why is there a separate table for the team, instead of a column in projects?</summary><p>A project has
+      many people and a person is on many projects: that is a many-to-many relationship, so it needs a table in between
+      (<code>project_members</code>) with one row per person per project. Its key is the pair, so nobody is on a team twice.</p></details>
+    <details><summary>What does archive do that delete does not?</summary><p>Archive only fills <code>archived_at</code> with the
+      date. The project disappears from Home and the cards, but nothing is lost, and Restore empties the column again.</p></details>
+    <details><summary>Why doesn't the note support Markdown like the original?</summary><p>The original loads its Markdown
+      tools from other websites (CDNs). Our Content-Security-Policy only allows scripts from our own site, which is safer, so we
+      keep notes as plain text with their line breaks.</p></details>
+    <details><summary>When a member is removed, what happens to their project work?</summary><p>Their tasks go back to
+      "Nobody" and they leave every project team. Their comments stay, with their name.</p></details>
+    <details><summary>How was it tested?</summary><p>27 new automated tests (82 in total), for example: a member cannot add a phase,
+      a phase from another project is refused, the owner cannot tick a member's checklist line, a <code>.php</code> upload is
+      refused, another team cannot download a file, and an archived project leaves Home. Then screenshots on a laptop size and a phone size.</p></details>
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

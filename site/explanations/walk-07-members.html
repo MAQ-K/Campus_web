@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walkthrough: Members, invitations and roles · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Walkthrough: Members, invitations and roles</h1>
+    <p class="muted">Authorization: what may you do? Files: controllers/members.php, app/auth.php (the can_* rules), views/members.php.</p>
+
+    <figure class="shot"><img src="img/members.jpg" alt="Members page as an admin" loading="lazy"><figcaption>Members, as Sara (admin): invite form, role buttons, waiting invitations.</figcaption></figure>
+    <figure class="shot"><img src="img/members_member.jpg" alt="Members page as a member" loading="lazy"><figcaption>The same page as Omar (member): the team only, no buttons.</figcaption></figure>
+    <h2>The routes</h2>
+    <table class="table routes"><tr><th>Method</th><th>Address</th><th>Function that runs</th></tr><tr><td><code>GET</code></td><td><code>/members</code></td><td><code>members_page()</code></td></tr><tr><td><code>POST</code></td><td><code>/members/invite</code></td><td><code>member_invite()</code></td></tr><tr><td><code>POST</code></td><td><code>/members/revoke</code></td><td><code>invite_revoke()</code></td></tr><tr><td><code>POST</code></td><td><code>/members/role</code></td><td><code>member_role()</code></td></tr><tr><td><code>POST</code></td><td><code>/members/remove</code></td><td><code>member_remove()</code></td></tr></table>
+    <h2>The rules, in one place</h2>
+    <table class="table"><tr><th>Action</th><th>Checked by</th><th>Owner</th><th>Admin</th><th>Member</th></tr><tr><td>See the team</td><td>Everyone</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Invite, cancel an invitation</td><td><code>require_role('owner','admin')</code></td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>Switch member &harr; admin</td><td><code>can_change_role()</code></td><td>yes</td><td>members only</td><td>no</td></tr><tr><td>Remove someone</td><td><code>can_remove()</code></td><td>yes</td><td>no</td><td>no</td></tr></table>
+    <p>Nobody can change or remove the owner, and nobody can change or remove themselves.</p>
+    <figure class="code"><figcaption>app/auth.php · is_manager()</figcaption><pre><code>function is_manager(array $user): bool
+{
+    return in_array($user[&#x27;role&#x27;], [&#x27;owner&#x27;, &#x27;admin&#x27;], true);
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/auth.php · can_change_role()</figcaption><pre><code>// Owner and admin may switch someone between member and admin, but not the owner or themselves.
+// Only the owner may change another admin: admins cannot demote each other.
+function can_change_role(array $me, array $target): bool
+{
+    return is_manager($me)
+        &amp;&amp; $target[&#x27;role&#x27;] !== &#x27;owner&#x27;
+        &amp;&amp; (int) $target[&#x27;id&#x27;] !== (int) $me[&#x27;id&#x27;]
+        &amp;&amp; ($target[&#x27;role&#x27;] !== &#x27;admin&#x27; || $me[&#x27;role&#x27;] === &#x27;owner&#x27;);
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/auth.php · can_remove()</figcaption><pre><code>// Only the owner removes people, and never themselves.
+function can_remove(array $me, array $target): bool
+{
+    return $me[&#x27;role&#x27;] === &#x27;owner&#x27; &amp;&amp; $target[&#x27;role&#x27;] !== &#x27;owner&#x27; &amp;&amp; (int) $target[&#x27;id&#x27;] !== (int) $me[&#x27;id&#x27;];
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/auth.php · require_role()</figcaption><pre><code>// require_role(&#x27;owner&#x27;, &#x27;admin&#x27;): signed in AND one of these roles.
+function require_role(string ...$roles): array
+{
+    $user = require_login();
+    if (!in_array($user[&#x27;role&#x27;], $roles, true)) {
+        forbidden();
+    }
+    return $user;
+}</code></pre></figure>
+    <div class="callout callout-info"><strong>The most important idea of the project:</strong> the view asks the same function (<code>can_remove()</code>) whether to <em>show</em> the Remove button, and the controller asks it whether to <em>accept</em> the request. The page and the server can never disagree, and a hidden button is never the only protection.</div>
+
+    <h2>Inviting someone</h2>
+    <figure class="code"><figcaption>app/controllers/members.php · member_invite()</figcaption><pre><code>function member_invite(): void
+{
+    verify_csrf();
+    $me    = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);
+    $email = trim(post(&#x27;email&#x27;));
+    $role  = post(&#x27;role&#x27;);
+
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) &gt; 190 || !in_array($role, [&#x27;admin&#x27;, &#x27;member&#x27;], true)) {
+        flash(&#x27;Enter a valid email and choose a role.&#x27;, &#x27;error&#x27;);
+        redirect(&#x27;/members&#x27;);
+    }
+
+    $query = db()-&gt;prepare(
+        &#x27;SELECT 1 FROM users u JOIN workspace_members m ON m.user_id = u.id
+         WHERE m.workspace_id = ? AND u.email = ?&#x27;
+    );
+    $query-&gt;execute([$me[&#x27;workspace_id&#x27;], $email]);
+    if ($query-&gt;fetch()) {
+        flash(&#x27;That person is already in the team.&#x27;, &#x27;error&#x27;);
+        redirect(&#x27;/members&#x27;);
+    }
+
+    // A new invitation replaces an older unused one for the same email.
+    db()-&gt;prepare(&#x27;DELETE FROM invitations WHERE workspace_id = ? AND email = ? AND accepted_at IS NULL&#x27;)
+        -&gt;execute([$me[&#x27;workspace_id&#x27;], $email]);
+
+    $token = bin2hex(random_bytes(32));                  // the secret that goes in the link
+    db()-&gt;prepare(&#x27;INSERT INTO invitations (workspace_id, email, role, token_hash, invited_by, expires_at)
+                   VALUES (?, ?, ?, ?, ?, ?)&#x27;)
+        -&gt;execute([$me[&#x27;workspace_id&#x27;], $email, $role, hash(&#x27;sha256&#x27;, $token), $me[&#x27;id&#x27;],
+                   date(&#x27;Y-m-d H:i:s&#x27;, strtotime(&#x27;+7 days&#x27;))]);
+
+    $_SESSION[&#x27;invite_link&#x27;] = config(&#x27;site_url&#x27;) . &#x27;/invite?token=&#x27; . $token;
+    flash(&#x27;Invitation created.&#x27;);
+    redirect(&#x27;/members&#x27;);
+}</code></pre></figure>
+    <ol class="flow"><li>Validate the email (<code>FILTER_VALIDATE_EMAIL</code>) and the role (only admin or member; nobody can invite a second owner).</li><li>Refuse if the person is already in the team.</li><li>Delete an older unused invitation for the same email (the new one replaces it).</li><li>Make a 64-character random token. Store only its SHA-256 hash, the role, who invited, and an expiry 7 days ahead.</li><li>Put the full link in the session for ONE display, redirect, and the Members page shows it with a Copy button (<code>data-copy</code> in app.js). We cannot show it again later: we only have the hash.</li></ol>
+    <h2>Changing a role and removing a member</h2>
+    <figure class="code"><figcaption>app/controllers/members.php · find_member()</figcaption><pre><code>// The member with this id in MY workspace, or the &quot;not found&quot; page.
+function find_member(array $me, int $userId): array
+{
+    $query = db()-&gt;prepare(&#x27;SELECT user_id AS id, role FROM workspace_members WHERE workspace_id = ? AND user_id = ?&#x27;);
+    $query-&gt;execute([$me[&#x27;workspace_id&#x27;], $userId]);
+    return $query-&gt;fetch() ?: not_found();
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/members.php · member_role()</figcaption><pre><code>function member_role(): void
+{
+    verify_csrf();
+    $me     = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);
+    $target = find_member($me, (int) post(&#x27;user_id&#x27;));
+    $role   = post(&#x27;role&#x27;);
+
+    if (!can_change_role($me, $target) || !in_array($role, [&#x27;admin&#x27;, &#x27;member&#x27;], true)) {
+        forbidden();
+    }
+
+    db()-&gt;prepare(&#x27;UPDATE workspace_members SET role = ? WHERE workspace_id = ? AND user_id = ?&#x27;)
+        -&gt;execute([$role, $me[&#x27;workspace_id&#x27;], $target[&#x27;id&#x27;]]);
+    if ($role === &#x27;member&#x27;) {
+        cancel_invites_by($me, (int) $target[&#x27;id&#x27;]);
+    }
+
+    flash(&#x27;Role updated.&#x27;);
+    redirect(&#x27;/members&#x27;);
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/members.php · member_remove()</figcaption><pre><code>function member_remove(): void
+{
+    verify_csrf();
+    $me     = require_role(&#x27;owner&#x27;);
+    $target = find_member($me, (int) post(&#x27;user_id&#x27;));
+
+    if (!can_remove($me, $target)) {
+        forbidden();
+    }
+
+    // Only the membership is deleted. The account stays, so their future work keeps its author.
+    db()-&gt;prepare(&#x27;DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?&#x27;)
+        -&gt;execute([$me[&#x27;workspace_id&#x27;], $target[&#x27;id&#x27;]]);
+    cancel_invites_by($me, (int) $target[&#x27;id&#x27;]);
+
+    // Their tasks go back to &quot;Nobody&quot;, so someone else can be chosen.
+    db()-&gt;prepare(&#x27;UPDATE tasks SET assignee_id = NULL WHERE workspace_id = ? AND assignee_id = ?&#x27;)
+        -&gt;execute([$me[&#x27;workspace_id&#x27;], $target[&#x27;id&#x27;]]);
+
+    // And they leave the teams of this workspace&#x27;s projects.
+    db()-&gt;prepare(&#x27;DELETE pm FROM project_members pm JOIN projects p ON p.id = pm.project_id
+                   WHERE p.workspace_id = ? AND pm.user_id = ?&#x27;)
+        -&gt;execute([$me[&#x27;workspace_id&#x27;], $target[&#x27;id&#x27;]]);
+
+    flash(&#x27;Member removed.&#x27;);
+    redirect(&#x27;/members&#x27;);
+}</code></pre></figure>
+    <p>Removing deletes only the <em>membership</em>. The account stays, so comments and items keep their author. Their open
+      invitations stop working, their tasks become "Not assigned", and they leave every project team. Because
+      <code>current_user()</code> reads the membership on every request, they are signed out at their next click.</p>
+    <h2>Questions you might be asked</h2>
+    <details><summary>What if a member sends POST /members/remove by hand?</summary><p><code>require_role('owner')</code> answers 403. Nothing changes. A test checks it.</p></details><details><summary>What if someone changes the hidden user_id in the form?</summary><p><code>find_member()</code> looks it up inside your workspace (else 404) and <code>can_*()</code> is checked again.</p></details><details><summary>Why can admins not change other admins?</summary><p>So two admins cannot demote each other in a fight. Only the owner can (fixed in Step 14).</p></details><details><summary>Why is the invitation link shown only once?</summary><p>The database keeps only its hash, which cannot be turned back into the link.</p></details><details><summary>What does <code>ORDER BY FIELD(m.role, 'owner', 'admin', 'member')</code> do?</summary><p>Sorts by our order of roles (owner first), then by name.</p></details>
+
+    <nav class="pager"><a href="walk-06-files.html">&larr; Walkthrough: uploads, files and project materials</a><a href="index.html">All pages</a><a href="walk-08-profile.html">Walkthrough: Edit profile, photo, password &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

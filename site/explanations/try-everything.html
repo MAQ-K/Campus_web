@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Try every feature · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .check td:first-child { width: 46%; }
+    .check th { width: auto; }
+  </style>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Try every feature</h1>
+    <p class="muted">A checklist to rehearse before the discussion. Do each line in the browser and compare with
+      "You should see". If something is different, tell the team: it is a bug.</p>
+
+    <h2>Before you start</h2>
+    <ol class="flow">
+      <li>Start <strong>Apache</strong> and <strong>MySQL</strong> in the XAMPP Control Panel.</li>
+      <li>Load the demo data once (in the <code>site</code> folder): <code>C:\xampp\php\php.exe database\demo.php</code></li>
+      <li>Open <a href="http://localhost/campus-web/site/">http://localhost/campus-web/site/</a>.</li>
+      <li>Demo accounts, password <code>demo12345</code> for all:
+        <strong>sara@demo.local</strong> (admin = manager) and <strong>omar@demo.local</strong> (member).
+        Use a normal window for one and a private window for the other, to be two people at once.</li>
+      <li>Keep a small PDF and a small <code>.html</code> file ready on your computer (any will do).</li>
+    </ol>
+
+    <h2>1. Signing in</h2>
+    <table class="table check">
+      <tr><th>Do this</th><th>You should see</th></tr>
+      <tr><td>Open the site while signed out.</td><td>You are sent to the Sign in page.</td></tr>
+      <tr><td>Sign in as Sara with a wrong password.</td><td>"Wrong email or password." (It never says which one was wrong.)</td></tr>
+      <tr><td>Sign in as Sara correctly.</td><td>Home, with a big picture, a greeting and your deadlines.</td></tr>
+    </table>
+
+    <h2>2. Courses and files (the new part)</h2>
+    <table class="table check">
+      <tr><th>Do this</th><th>You should see</th></tr>
+      <tr><td>Courses, then open <strong>CS301 Web Engineering</strong>.</td><td>The course band, tabs (All, Lectures...), the items.</td></tr>
+      <tr><td>Click the <strong>Lectures</strong> tab.</td><td>Only lectures are listed.</td></tr>
+      <tr><td>"Add an item": type Lecture, title "Lecture 9 test", notes <code>See https://example.com.</code>,
+        then choose your PDF <em>and</em> your HTML file. Click Add item.</td>
+        <td>"Item added with 2 files." The item shows two chips: PDF and HTML, with their size.
+          In the notes, the address is a red link (the full stop is not part of it).</td></tr>
+      <tr><td>Click the PDF chip.</td><td>The PDF opens in a new tab.</td></tr>
+      <tr><td>Click the HTML chip.</td><td>The web page opens in a new tab. If it has a script, the script does not run (the sandbox).</td></tr>
+      <tr><td>Try to add an item with a file called <code>test.php</code> (rename any text file).</td>
+        <td>"test.php: this type of file is not allowed." Nothing is saved.</td></tr>
+      <tr><td>Click <strong>Edit</strong> on your item.</td><td>The "Courses" menu tab stays marked. The files are listed with Remove.
+        You can pick more files: they are added.</td></tr>
+      <tr><td>Remove one file, then Delete the item.</td><td>"File removed." then "Item deleted."</td></tr>
+      <tr><td>As Omar (member): try to Delete an item Sara added.</td><td>There is no Delete button on items Omar did not add.</td></tr>
+    </table>
+
+    <h2>3. Projects</h2>
+    <table class="table check">
+      <tr><th>Do this</th><th>You should see</th></tr>
+      <tr><td>Projects, open <strong>Campus web</strong>.</td><td>The band with team pictures and progress, the rail of sections on the left.</td></tr>
+      <tr><td>Click the rail buttons (Plan, Timeline, Tasks...).</td><td>The page jumps there and that button turns red.</td></tr>
+      <tr><td>As Sara: open the "Project requirements" box and tick one line.</td><td>It is crossed out and the count "N of M met" goes up.</td></tr>
+      <tr><td>As Sara: add a phase, then move it up with the arrow.</td><td>It appears in the plan, the cards and the timeline, in its new place.</td></tr>
+      <tr><td>As Sara: "+ New" under Omar's column, add a task with a due date.</td><td>The form opens with Omar chosen; the task appears in his column and in the Calendar.</td></tr>
+      <tr><td>Click the task title.</td><td>The Task page. The "Projects" menu tab stays marked.</td></tr>
+      <tr><td>As Sara: add two checklist steps; write a comment with a link in it.</td><td>"0 of 2"; the comment shows, its link is clickable.</td></tr>
+      <tr><td>As Sara: try to tick Omar's task.</td><td>No tick button: only the person it is assigned to ticks it.</td></tr>
+      <tr><td>As Omar: open the same task, tick a step, then "Mark as done".</td><td>"1 of 2", then the task is done and the project's progress grows.</td></tr>
+      <tr><td>As Sara: Materials, upload a PDF into folder "Docs", add a link and a note.</td><td>A "Docs" card with the file; the link and note under General. The file opens in a new tab.</td></tr>
+      <tr><td>As Sara: Archive the project, then Restore it.</td><td>It moves to "Archived" on the Projects page and leaves Home; Restore brings it back.</td></tr>
+    </table>
+
+    <h2>4. Members, profile, password</h2>
+    <table class="table check">
+      <tr><th>Do this</th><th>You should see</th></tr>
+      <tr><td>As Sara: Members, invite <code>test@example.com</code> as member.</td><td>A link with a Copy button, and the invitation in the waiting list. Cancel it.</td></tr>
+      <tr><td>As Omar: open Members.</td><td>The team list, but no invite form and no role buttons.</td></tr>
+      <tr><td>Your picture (top right), Edit profile: change your bio and pick a built-in picture.</td><td>"Profile saved." The new picture is in the menu.</td></tr>
+      <tr><td>Change password with a wrong current password.</td><td>"Your current password is not right."</td></tr>
+      <tr><td>Change password with two different new ones.</td><td>"The two new passwords are not the same."</td></tr>
+      <tr><td>Change it properly, sign out, sign in with the new one.</td><td>It works; the old one does not.
+        <strong>Then change it back to <code>demo12345</code></strong> so the team can still use the account.</td></tr>
+    </table>
+
+    <h2>5. Manager dashboard and search</h2>
+    <table class="table check">
+      <tr><th>Do this</th><th>You should see</th></tr>
+      <tr><td>As Sara: Manage.</td><td>Numbers (overdue, due this week, active today), "Needs you", the team table, manager notes.</td></tr>
+      <tr><td>As Omar: type <code>/manage</code> at the end of the address.</td><td>"You can't do that" (a 403 page): members cannot open it.</td></tr>
+      <tr><td>Search (magnifier, top right) for <code>lecture</code>.</td><td>Results grouped: courses, items, projects, tasks, materials, people.</td></tr>
+    </table>
+
+    <h2>6. Phone size and safety</h2>
+    <table class="table check">
+      <tr><th>Do this</th><th>You should see</th></tr>
+      <tr><td>Press F12, then the phone icon (device toolbar), choose a phone.</td><td>One column, the menu still usable, nothing cut off.</td></tr>
+      <tr><td>Add a course item with the title <code>&lt;b&gt;hello&lt;/b&gt;</code>.</td><td>It shows the text with the brackets, not bold: typed HTML never runs.</td></tr>
+      <tr><td>Open <code>http://localhost/campus-web/site/.env</code></td><td>"Page not found": the private settings cannot be read.</td></tr>
+      <tr><td>Run the tests: <code>C:\xampp\php\php.exe tests\run.php</code></td><td>Ends with "104 passed, 0 failed."</td></tr>
+    </table>
+
+    <h2>When you are done</h2>
+    <p>Delete what you added by hand. To remove all the demo data: <code>C:\xampp\php\php.exe database\demo.php remove</code>
+      (your own account and data stay). To get it back, run <code>database\demo.php</code> again.</p>
+
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

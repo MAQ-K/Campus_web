@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walkthrough: tasks, the Task page, checklist, comments · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Walkthrough: tasks, the Task page, checklist, comments</h1>
+    <p class="muted">Files: controllers/tasks.php, views/project_tasks.php, task.php, task_fields.php, task_edit.php.</p>
+
+    <figure class="shot"><img src="img/task.jpg" alt="The Task page" loading="lazy"><figcaption>The Task page, opened by Omar (the assignee): only he sees the tick buttons.</figcaption></figure>
+    <h2>The routes</h2>
+    <table class="table routes"><tr><th>Method</th><th>Address</th><th>Function that runs</th></tr><tr><td><code>POST</code></td><td><code>/task</code></td><td><code>task_create()</code></td></tr><tr><td><code>GET</code></td><td><code>/task</code></td><td><code>task_page()</code></td></tr><tr><td><code>GET</code></td><td><code>/task/edit</code></td><td><code>task_edit_page()</code></td></tr><tr><td><code>POST</code></td><td><code>/task/update</code></td><td><code>task_update()</code></td></tr><tr><td><code>POST</code></td><td><code>/task/delete</code></td><td><code>task_delete()</code></td></tr><tr><td><code>POST</code></td><td><code>/task/tick</code></td><td><code>task_tick()</code></td></tr><tr><td><code>POST</code></td><td><code>/check</code></td><td><code>check_create()</code></td></tr><tr><td><code>POST</code></td><td><code>/check/toggle</code></td><td><code>check_toggle()</code></td></tr><tr><td><code>POST</code></td><td><code>/check/delete</code></td><td><code>check_delete()</code></td></tr><tr><td><code>POST</code></td><td><code>/comment</code></td><td><code>comment_create()</code></td></tr><tr><td><code>POST</code></td><td><code>/comment/delete</code></td><td><code>comment_delete()</code></td></tr></table>
+    <h2>Tables</h2>
+    <figure class="code"><figcaption>migrations 009 and 017</figcaption><pre><code>-- A to-do inside a project. assignee_id is the one person responsible (or NULL).
+CREATE TABLE tasks (
+    id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    workspace_id INT UNSIGNED NOT NULL,
+    project_id   INT UNSIGNED NOT NULL,
+    title        VARCHAR(200) NOT NULL,
+    status       ENUM(&#x27;todo&#x27;, &#x27;done&#x27;) NOT NULL DEFAULT &#x27;todo&#x27;,
+    assignee_id  INT UNSIGNED NULL,
+    due_at       DATETIME NULL,
+    created_by   INT UNSIGNED NULL,
+    FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+    FOREIGN KEY (project_id)   REFERENCES projects(id)   ON DELETE CASCADE,
+    FOREIGN KEY (assignee_id)  REFERENCES users(id)      ON DELETE SET NULL,
+    FOREIGN KEY (created_by)   REFERENCES users(id)      ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- A task can belong to a phase, has a priority and a longer description.
+-- Deleting a phase keeps its tasks: their phase_id just becomes NULL (&quot;No phase&quot;).
+ALTER TABLE tasks
+    ADD COLUMN phase_id    INT UNSIGNED NULL AFTER project_id,
+    ADD COLUMN description TEXT NOT NULL DEFAULT &#x27;&#x27; AFTER title,
+    ADD COLUMN priority    ENUM(&#x27;low&#x27;, &#x27;normal&#x27;, &#x27;high&#x27;) NOT NULL DEFAULT &#x27;normal&#x27; AFTER status,
+    ADD FOREIGN KEY (phase_id) REFERENCES phases(id) ON DELETE SET NULL;
+</code></pre></figure>
+    <p><code>project_id</code> CASCADE (a task cannot live without its project), <code>assignee_id</code> SET NULL (a task can live without a person),
+      <code>phase_id</code> SET NULL. Then <code>checklist_items</code> and <code>task_comments</code> hang off the task with CASCADE.</p>
+
+    <h2>Adding a task: never trust the form</h2>
+    <figure class="code"><figcaption>app/controllers/tasks.php · task_input()</figcaption><pre><code>// Reads the task form. Returns [the values, an error message or null].
+// $projectId: the phase must be one of THIS project&#x27;s phases (the list in the form can be forged).
+function task_input(array $me, int $projectId): array
+{
+    $task = [
+        &#x27;title&#x27;       =&gt; trim(post(&#x27;title&#x27;)),
+        &#x27;description&#x27; =&gt; trim(str_replace(&quot;\r\n&quot;, &quot;\n&quot;, post(&#x27;description&#x27;))),
+        &#x27;assignee_id&#x27; =&gt; post(&#x27;assignee_id&#x27;),
+        &#x27;phase_id&#x27;    =&gt; post(&#x27;phase_id&#x27;),
+        &#x27;priority&#x27;    =&gt; post(&#x27;priority&#x27;) ?: &#x27;normal&#x27;,
+        &#x27;due_at&#x27;      =&gt; post(&#x27;due_at&#x27;),
+    ];
+
+    // Keep only the number: a forged &quot;5abc&quot; becomes &quot;5&quot;, the same value we check below and save.
+    // &#x27;&#x27; (or 0) means &quot;nobody&quot; / &quot;no phase&quot;.
+    foreach ([&#x27;assignee_id&#x27;, &#x27;phase_id&#x27;] as $field) {
+        $task[$field] = (int) $task[$field] &gt; 0 ? (string) (int) $task[$field] : &#x27;&#x27;;
+    }
+
+    $error = null;
+    if ($task[&#x27;title&#x27;] === &#x27;&#x27; || mb_strlen($task[&#x27;title&#x27;]) &gt; 200) {
+        $error = &#x27;Enter a task title (up to 200 characters).&#x27;;
+    } elseif (mb_strlen($task[&#x27;description&#x27;]) &gt; 5000) {
+        $error = &#x27;The description can be up to 5000 characters.&#x27;;
+    } elseif ($task[&#x27;assignee_id&#x27;] !== &#x27;&#x27;
+              &amp;&amp; !in_array((int) $task[&#x27;assignee_id&#x27;], array_column(team_members($me), &#x27;id&#x27;), false)) {
+        $error = &#x27;Choose someone from your team.&#x27;;     // the list in the form can be forged
+    } elseif ($task[&#x27;phase_id&#x27;] !== &#x27;&#x27;
+              &amp;&amp; !in_array((int) $task[&#x27;phase_id&#x27;], array_column(project_phases($projectId), &#x27;id&#x27;), false)) {
+        $error = &#x27;Choose a phase of this project.&#x27;;
+    } elseif (!isset(task_priorities()[$task[&#x27;priority&#x27;]])) {
+        $error = &#x27;Choose a priority.&#x27;;
+    } elseif ($task[&#x27;due_at&#x27;] !== &#x27;&#x27; &amp;&amp; !valid_date($task[&#x27;due_at&#x27;], &#x27;Y-m-d\TH:i&#x27;)) {
+        $error = &#x27;Enter a real date and time.&#x27;;
+    }
+    return [$task, $error];
+}</code></pre></figure>
+    <ul>
+      <li>The "Assigned to" list shows only your team, but a request can be forged with any id. We check the id is in <code>team_members()</code>.</li>
+      <li>The phase must be a phase of <em>this</em> project (not another project's).</li>
+      <li><code>(int)</code> first: a forged <code>5abc</code> becomes <code>5</code>, so what we check is exactly what we save (this was a real bug, fixed in Step 14).</li>
+      <li>Priority must be one of low / normal / high; the date must be real.</li>
+    </ul>
+    <figure class="code"><figcaption>app/controllers/tasks.php · task_create()</figcaption><pre><code>function task_create(): void
+{
+    verify_csrf();
+    $me      = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);
+    $project = find_project($me, (int) post(&#x27;project_id&#x27;));
+    [$task, $error] = task_input($me, (int) $project[&#x27;id&#x27;]);
+
+    if ($error) {
+        show_project($me, $project, &#x27;task&#x27;, $task, $error);
+        return;
+    }
+
+    db()-&gt;prepare(&#x27;INSERT INTO tasks (workspace_id, project_id, phase_id, title, description, priority, assignee_id, due_at, created_by)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)&#x27;)
+        -&gt;execute([$me[&#x27;workspace_id&#x27;], $project[&#x27;id&#x27;], $task[&#x27;phase_id&#x27;] ?: null, $task[&#x27;title&#x27;], $task[&#x27;description&#x27;],
+                   $task[&#x27;priority&#x27;], $task[&#x27;assignee_id&#x27;] ?: null, due_for_database($task[&#x27;due_at&#x27;]), $me[&#x27;id&#x27;]]);
+
+    flash(&#x27;Task added.&#x27;);
+    redirect(&#x27;/project?id=&#x27; . $project[&#x27;id&#x27;] . &#x27;#tasks&#x27;);
+}</code></pre></figure>
+
+    <h2>Ticking: only the assignee</h2>
+    <figure class="code"><figcaption>app/auth.php · can_tick()</figcaption><pre><code>// Only the assigned person ticks a task: people report their own work.
+function can_tick(array $me, array $task): bool
+{
+    return (int) $task[&#x27;assignee_id&#x27;] === (int) $me[&#x27;id&#x27;];
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/tasks.php · task_tick()</figcaption><pre><code>// Ticks a task (status=done) or opens it again (status=todo). back=task returns to the Task page.
+function task_tick(): void
+{
+    verify_csrf();
+    $me   = require_login();
+    $task = find_task($me, (int) post(&#x27;id&#x27;));
+
+    if (!can_tick($me, $task)) {
+        forbidden();
+    }
+
+    $status = post(&#x27;status&#x27;) === &#x27;done&#x27; ? &#x27;done&#x27; : &#x27;todo&#x27;;
+    db()-&gt;prepare(&#x27;UPDATE tasks SET status = ? WHERE id = ? AND workspace_id = ?&#x27;)
+        -&gt;execute([$status, $task[&#x27;id&#x27;], $me[&#x27;workspace_id&#x27;]]);
+
+    redirect(post(&#x27;back&#x27;) === &#x27;task&#x27; ? &#x27;/task?id=&#x27; . $task[&#x27;id&#x27;] : &#x27;/project?id=&#x27; . $task[&#x27;project_id&#x27;] . &#x27;#task-&#x27; . $task[&#x27;id&#x27;]);
+}</code></pre></figure>
+    <p>The same <code>can_tick()</code> decides whether the tick button is <strong>shown</strong> (in the view) and whether the
+      server <strong>accepts</strong> the request. Hiding a button protects nothing by itself; the server check is what counts.
+      Not even the owner can tick someone else's task: people report their own work.</p>
+    <figure class="code"><figcaption>app/views/task.php (the button is only drawn for the assignee)</figcaption><pre><code>$mine   = can_tick($me, $task);
+...
+      &lt;?php if ($mine): ?&gt;
+        &lt;form class=&quot;inline&quot; method=&quot;post&quot; action=&quot;&lt;?= e(url(&#x27;/task/tick&#x27;)) ?&gt;&quot;&gt;
+          &lt;?= csrf_field() ?&gt;
+          &lt;input type=&quot;hidden&quot; name=&quot;id&quot; value=&quot;&lt;?= e($task[&#x27;id&#x27;]) ?&gt;&quot;&gt;
+          &lt;input type=&quot;hidden&quot; name=&quot;status&quot; value=&quot;&lt;?= $isDone ? &#x27;todo&#x27; : &#x27;done&#x27; ?&gt;&quot;&gt;
+          &lt;input type=&quot;hidden&quot; name=&quot;back&quot; value=&quot;task&quot;&gt;</code></pre></figure>
+
+    <h2>The Task page</h2>
+    <figure class="code"><figcaption>app/controllers/tasks.php · task_page()</figcaption><pre><code>// GET /task?id=5: one task with its details, checklist and comments.
+function task_page(): void
+{
+    $me = require_login();
+
+    $query = db()-&gt;prepare(
+        &#x27;SELECT t.*, u.name AS assignee_name, ph.name AS phase_name, a.name AS author
+         FROM tasks t
+         LEFT JOIN users u ON u.id = t.assignee_id
+         LEFT JOIN phases ph ON ph.id = t.phase_id
+         LEFT JOIN users a ON a.id = t.created_by
+         WHERE t.id = ? AND t.workspace_id = ?&#x27;
+    );
+    $query-&gt;execute([(int) ($_GET[&#x27;id&#x27;] ?? 0), $me[&#x27;workspace_id&#x27;]]);
+    $task = $query-&gt;fetch() ?: not_found();
+
+    $query = db()-&gt;prepare(&#x27;SELECT * FROM checklist_items WHERE task_id = ? ORDER BY id&#x27;);
+    $query-&gt;execute([$task[&#x27;id&#x27;]]);
+    $checklist = $query-&gt;fetchAll();
+
+    $query = db()-&gt;prepare(
+        &#x27;SELECT c.*, u.name, u.avatar FROM task_comments c
+         JOIN users u ON u.id = c.created_by
+         WHERE c.task_id = ? AND c.workspace_id = ?
+         ORDER BY c.id&#x27;
+    );
+    $query-&gt;execute([$task[&#x27;id&#x27;], $me[&#x27;workspace_id&#x27;]]);
+
+    view(&#x27;task&#x27;, [&#x27;title&#x27; =&gt; $task[&#x27;title&#x27;], &#x27;me&#x27; =&gt; $me, &#x27;task&#x27; =&gt; $task,
+                  &#x27;project&#x27; =&gt; find_project($me, (int) $task[&#x27;project_id&#x27;]),
+                  &#x27;checklist&#x27; =&gt; $checklist, &#x27;comments&#x27; =&gt; $query-&gt;fetchAll()]);
+}</code></pre></figure>
+    <p>One query with three <code>LEFT JOIN</code>s: the assignee's name, the phase name and the author's name. LEFT, because each can be empty.</p>
+
+    <h2>Checklist and comments</h2>
+    <figure class="code"><figcaption>app/controllers/tasks.php · find_check()</figcaption><pre><code>// One checklist line, only if its task is in my workspace.
+function find_check(array $me, int $id): array
+{
+    $query = db()-&gt;prepare(
+        &#x27;SELECT c.*, t.assignee_id FROM checklist_items c
+         JOIN tasks t ON t.id = c.task_id
+         WHERE c.id = ? AND t.workspace_id = ?&#x27;
+    );
+    $query-&gt;execute([$id, $me[&#x27;workspace_id&#x27;]]);
+    return $query-&gt;fetch() ?: not_found();
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/tasks.php · check_toggle()</figcaption><pre><code>// Like the task itself, only the person it is assigned to ticks a line. done=1 ticks, done=0 unticks.
+function check_toggle(): void
+{
+    verify_csrf();
+    $me    = require_login();
+    $check = find_check($me, (int) post(&#x27;id&#x27;));
+
+    if (!can_tick($me, $check)) {               // $check carries its task&#x27;s assignee_id
+        forbidden();
+    }
+
+    db()-&gt;prepare(&#x27;UPDATE checklist_items SET is_done = ? WHERE id = ?&#x27;)-&gt;execute([post(&#x27;done&#x27;) === &#x27;1&#x27; ? 1 : 0, $check[&#x27;id&#x27;]]);
+    redirect(&#x27;/task?id=&#x27; . $check[&#x27;task_id&#x27;] . &#x27;#checklist&#x27;);
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/tasks.php · comment_create()</figcaption><pre><code>function comment_create(): void
+{
+    verify_csrf();
+    $me   = require_login();                     // every member may comment
+    $task = find_task($me, (int) post(&#x27;task_id&#x27;));
+    $body = trim(str_replace(&quot;\r\n&quot;, &quot;\n&quot;, post(&#x27;body&#x27;)));
+
+    if ($body === &#x27;&#x27; || mb_strlen($body) &gt; 2000) {
+        flash(&#x27;Write a comment (up to 2000 characters).&#x27;, &#x27;error&#x27;);
+        redirect(&#x27;/task?id=&#x27; . $task[&#x27;id&#x27;] . &#x27;#comments&#x27;);
+    }
+
+    db()-&gt;prepare(&#x27;INSERT INTO task_comments (workspace_id, task_id, body, created_by) VALUES (?, ?, ?, ?)&#x27;)
+        -&gt;execute([$me[&#x27;workspace_id&#x27;], $task[&#x27;id&#x27;], $body, $me[&#x27;id&#x27;]]);
+    redirect(&#x27;/task?id=&#x27; . $task[&#x27;id&#x27;] . &#x27;#comment-&#x27; . db()-&gt;lastInsertId());
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/tasks.php · comment_delete()</figcaption><pre><code>function comment_delete(): void
+{
+    verify_csrf();
+    $me    = require_login();
+    $query = db()-&gt;prepare(&#x27;SELECT * FROM task_comments WHERE id = ? AND workspace_id = ?&#x27;);
+    $query-&gt;execute([(int) post(&#x27;id&#x27;), $me[&#x27;workspace_id&#x27;]]);
+    $comment = $query-&gt;fetch() ?: not_found();
+
+    if (!can_delete_item($me, $comment)) {       // your own comment, or you are a manager
+        forbidden();
+    }
+
+    db()-&gt;prepare(&#x27;DELETE FROM task_comments WHERE id = ?&#x27;)-&gt;execute([$comment[&#x27;id&#x27;]]);
+    flash(&#x27;Comment deleted.&#x27;);
+    redirect(&#x27;/task?id=&#x27; . $comment[&#x27;task_id&#x27;] . &#x27;#comments&#x27;);
+}</code></pre></figure>
+    <p>A checklist line has no <code>workspace_id</code> of its own, so <code>find_check()</code> joins its task to check the team.
+      Comments: everyone in the team writes them; the writer or a manager deletes (the same <code>can_delete_item()</code> rule).
+      Comments are printed with <code>linked()</code>: escaped first, then only <code>http(s)://</code> addresses become links.</p>
+
+    <h2>The tasks board: one column per person</h2>
+    <p><code>views/project_tasks.php</code> groups the tasks by assignee: you first (red outline), then the team, then anyone else with a task here, then "Not assigned". Sorting is done by the SQL in <code>show_project()</code>: open first, then high priority, then by date.</p>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>Why can't an admin tick a member's task?</summary><p>A design decision: the person doing the work reports it. Admins can still edit or reassign the task.</p></details><details><summary>Why does the tick form send status=done instead of "toggle"?</summary><p>Pressing twice gives the same result instead of flipping back.</p></details><details><summary>What happens to Omar's tasks if he is removed?</summary><p>They become "Not assigned" (<code>member_remove()</code> sets <code>assignee_id = NULL</code>), ready for someone else.</p></details><details><summary>What if someone forges a phase id of another project?</summary><p><code>task_input()</code> checks it against this project's phases: "Choose a phase of this project."</p></details><details><summary>Where is "overdue" stored?</summary><p>Nowhere: <code>due_label()</code> compares the date with now each time.</p></details>
+
+    <nav class="pager"><a href="walk-04-projects.html">&larr; Walkthrough: Projects and the Project page</a><a href="index.html">All pages</a><a href="walk-06-files.html">Walkthrough: uploads, files and project materials &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

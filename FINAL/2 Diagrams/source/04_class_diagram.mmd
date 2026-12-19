@@ -1,0 +1,112 @@
+classDiagram
+    class Invitation {
+        email: string
+        role: admin or member
+        -token_hash: string
+        expires_at: datetime
+        accepted_at: datetime
+    }
+    class Workspace {
+        id: int
+        name: string
+    }
+    class Membership {
+        role: owner or admin or member
+        joined_at: datetime
+    }
+    class User {
+        id: int
+        name: string
+        email: string
+        -password_hash: string
+        avatar: string
+        bio: string
+        last_seen_at: datetime
+    }
+    class LoginAttempt {
+        email: string
+        ip: string
+        attempted_at: datetime
+    }
+    class ManagerNote {
+        body: string
+        created_at: datetime
+    }
+    class Course {
+        code: string
+        name: string
+        instructor: string
+    }
+    class CourseItem {
+        type: lecture or section or 
+        assignment or extra
+        title: string
+        body: text
+        due_at: datetime
+    }
+    class ItemFile {
+        title: string
+        file_name: string
+        size_bytes: int
+    }
+    class ProjectRequirement {
+        text: string
+        is_done: bool
+    }
+    class Project {
+        name: string
+        description: text
+        status: active or on_hold or done
+        starts_on: date
+        due_on: date
+        archived_at: datetime
+    }
+    class Phase {
+        position: int
+        name: string
+        goal: text
+        starts_on: date
+        ends_on: date
+        status: not_started or 
+        in_progress or done
+    }
+    class Task {
+        title: string
+        description: text
+        status: todo or done
+        priority: low or normal or high
+        due_at: datetime
+    }
+    class ProjectMaterial {
+        kind: file or link or note
+        folder: string
+        title: string
+        url: string
+        body: text
+        file_name: string
+    }
+    class ChecklistItem {
+        text: string
+        is_done: bool
+    }
+    class TaskComment {
+        body: text
+        created_at: datetime
+    }
+    Workspace "1" *-- "*" Invitation
+    Workspace "1" *-- "*" ManagerNote
+    Workspace "1" *-- "*" Membership
+    Workspace "1" *-- "*" Course
+    Workspace "1" *-- "*" Project
+    Course "1" *-- "*" CourseItem
+    CourseItem "1" *-- "*" ItemFile
+    Project "1" *-- "*" Phase
+    Project "1" *-- "*" Task
+    Project "1" *-- "*" ProjectRequirement
+    Project "1" *-- "*" ProjectMaterial
+    Task "1" *-- "*" ChecklistItem
+    Task "1" *-- "*" TaskComment
+    User "1" -- "*" Membership
+    Phase "0..1" -- "*" Task
+    User "0..1" -- "*" Task : assignee
+    User "*" -- "*" Project : team

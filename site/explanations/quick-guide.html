@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quick Guide · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Quick Guide</h1>
+    <p class="muted">Everything the team must know for the discussion. Start here. The other pages are only for going deeper.</p>
+
+    <div class="callout callout-info"><strong>How to use it:</strong> everyone reads Parts 1 to 5. Then read <em>your</em> cards in Part 6 and the questions in Part 8. That is all you need for the discussion.</div>
+
+    <h2>Part 1. The project in 5 lines</h2>
+    <ul>
+      <li><strong>Campus</strong> is a private website for a university team: courses, projects, tasks, members and deadlines.</li>
+      <li>Built with <strong>PHP, MySQL, HTML, CSS</strong> and a little JavaScript, on <strong>XAMPP</strong>. No framework.</li>
+      <li>Three roles: <strong>owner</strong> (one), <strong>admin</strong> (manager), <strong>member</strong>.</li>
+      <li>You can only join by <strong>invitation</strong>.</li>
+      <li>Numbers to remember: <strong>7 pages, 17 tables, 104 tests</strong>.</li>
+    </ul>
+
+    <h2>Part 2. The 7 pages</h2>
+    <table class="table"><tr><th>Page</th><th>What it does</th><th>Who</th></tr><tr><td>Home</td><td>Your open tasks, projects, courses, deadlines</td><td>everyone</td></tr><tr><td>Courses</td><td>List of courses; managers add a course</td><td>everyone</td></tr><tr><td>Course</td><td>Lectures, sections, assignments, extras, with files; tabs filter by type</td><td>everyone</td></tr><tr><td>Project</td><td>Team, plan and phases, timeline, tasks per person, materials, calendar</td><td>everyone (managers edit)</td></tr><tr><td>Members</td><td>The team; managers invite and change roles</td><td>everyone (managers manage)</td></tr><tr><td>Edit profile</td><td>Name, bio, picture, change password</td><td>yourself only</td></tr><tr><td>Manager dashboard</td><td>Overdue work, tasks with nobody, team activity, private notes</td><td>owner and admins only</td></tr></table>
+    <p>Plus: Sign in, Join (from an invitation link), Search, and a page for each task.</p>
+
+    <h2>Part 3. How a page works (learn this by heart)</h2>
+    <ol class="flow"><li>The browser asks for an address, for example <code>/courses</code>.</li><li><code>public/index.php</code> (the <strong>router</strong>) looks it up in a list called the route table and finds which function to run.</li><li>The function checks: <strong>are you signed in?</strong> and <strong>is your role allowed?</strong></li><li>It reads or saves data in the database, <strong>only for your team</strong>.</li><li>It fills an HTML template (a <strong>view</strong>) with the data and sends the page.</li><li>After saving a form, it sends you back to a page (<strong>redirect</strong>), so refreshing does not save twice.</li></ol>
+    <p>The folders: <code>public/</code> = the only folder the browser can open. <code>app/controllers/</code> = the logic
+      (one file per page). <code>app/views/</code> = the HTML. <code>database/migrations/</code> = the tables.</p>
+    <figure class="code"><figcaption>one line of the route table (public/index.php)</figcaption><pre><code>&#x27;GET /courses&#x27; =&gt; &#x27;courses_page&#x27;,      // address  =&gt;  function to run</code></pre></figure>
+
+    <h2>Part 4. The database</h2>
+    <p><strong>17 tables in 5 groups:</strong></p>
+    <table class="table"><tr><th>People</th><td>users, workspaces, workspace_members (holds the role), invitations, login_attempts</td></tr><tr><th>Courses</th><td>courses &rarr; course_items &rarr; item_files</td></tr><tr><th>Projects</th><td>projects, project_members, phases, project_requirements, project_materials</td></tr><tr><th>Tasks</th><td>tasks &rarr; checklist_items, task_comments</td></tr><tr><th>Managers</th><td>manager_notes</td></tr></table>
+    <p><strong>3 ideas to explain:</strong></p>
+    <ul>
+      <li><strong>One-to-many:</strong> one course has many items (the item keeps <code>course_id</code>).</li>
+      <li><strong>Many-to-many:</strong> a project has many people and a person is on many projects, so a middle table <code>project_members</code>.</li>
+      <li><strong>Delete rules:</strong> delete a project &rarr; its tasks are deleted too (<em>CASCADE</em>). Delete a phase &rarr; its tasks stay, with no phase (<em>SET NULL</em>).</li>
+    </ul>
+    <p>Every table has <code>workspace_id</code> (the team), so a team only ever sees its own data.
+      The tables are made by numbered files (<strong>migrations</strong> 001 to 021), run with <code>database\migrate.php</code>.</p>
+
+    <h2>Part 5. Roles and security</h2>
+    <table class="table"><tr><th>Action</th><th>Owner</th><th>Admin</th><th>Member</th></tr><tr><td>Add courses, projects, tasks, phases, materials</td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>Add or edit course items (lectures...)</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Tick a task</td><td>only the person it is assigned to</td><td></td><td></td></tr><tr><td>Invite people, change roles</td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>Remove a member</td><td>yes</td><td>no</td><td>no</td></tr><tr><td>Manager dashboard</td><td>yes</td><td>yes</td><td>no</td></tr></table>
+    <p><strong>The 6 security rules</strong> (say them in this order):</p>
+    <ol>
+      <li><strong>SQL injection</strong> &rarr; every query uses <code>?</code> placeholders (prepared statements).</li>
+      <li><strong>XSS</strong> (someone's code running in our page) &rarr; every printed value goes through <code>e()</code>.</li>
+      <li><strong>CSRF</strong> (another site sending our forms) &rarr; a secret token in every form, checked first.</li>
+      <li><strong>Passwords</strong> &rarr; stored only as a hash (<code>password_hash</code>); 5 wrong tries = wait 15 minutes.</li>
+      <li><strong>Roles</strong> &rarr; checked on the server (<code>require_role</code>), not only by hiding buttons.</li>
+      <li><strong>Teams apart</strong> &rarr; every query has <code>workspace_id = ?</code>; another team's page gives "404 not found".</li>
+    </ol>
+    <figure class="code"><figcaption>rules 1 and 6 in two lines</figcaption><pre><code>$query = db()-&gt;prepare(&#x27;SELECT * FROM courses WHERE id = ? AND workspace_id = ?&#x27;);
+$query-&gt;execute([$id, $me[&#x27;workspace_id&#x27;]]);</code></pre></figure>
+
+    <h2>Part 6. One card per part (read your own)</h2>
+    <div class="qgrid">
+    <section class="qcard"><h3>Sign in and join (M1)</h3><ul><li>File: <code>controllers/auth.php</code>. Passwords checked with <code>password_verify()</code>.</li><li>Same error for wrong email and wrong password.</li><li>Join only by invitation link: random, works once, 7 days. The first account is made by <code>create_owner.php</code>.</li></ul><p class="qa"><strong>Q: Why the same error message?</strong><br>A: So nobody can find out which emails have accounts.</p><p class="qa"><strong>Q: Why invite-only?</strong><br>A: It is a private team space.</p></section>
+    <section class="qcard"><h3>Home (M1)</h3><ul><li>File: <code>controllers/home.php</code>.</li><li>Shows your open tasks, project cards, course cards and deadlines of the next 14 days.</li><li>Deadlines come from two tables (course items and tasks) joined into one list with <code>UNION ALL</code>.</li></ul><p class="qa"><strong>Q: Is progress saved?</strong><br>A: No, it is counted from the tasks each time, so it is never wrong.</p></section>
+    <section class="qcard"><h3>Courses and Course (M2)</h3><ul><li>Files: <code>controllers/courses.php</code>, <code>items.php</code>.</li><li>Full CRUD: add, view, edit, delete courses and items.</li><li>Tabs filter items by type (lecture, section...). Files can be attached (PDF, Word...).</li><li>Checks: code up to 20 characters, no duplicate code, real dates.</li></ul><p class="qa"><strong>Q: Where is CRUD?</strong><br>A: Courses and items: create, read, update, delete.</p><p class="qa"><strong>Q: Who can delete an item?</strong><br>A: The person who added it, or a manager.</p></section>
+    <section class="qcard"><h3>Projects and the Project page (M3)</h3><ul><li>Files: <code>controllers/projects.php</code>, <code>phases.php</code>.</li><li>Managers add projects with a team, phases (the plan), requirements, dates.</li><li>Archive hides a project without deleting it; Delete removes everything in it.</li><li>The timeline and calendar are drawn with plain HTML and CSS.</li></ul><p class="qa"><strong>Q: Archive or delete?</strong><br>A: Archive can be undone; delete cannot.</p><p class="qa"><strong>Q: Why a project_members table?</strong><br>A: Many-to-many: many people, many projects.</p></section>
+    <section class="qcard"><h3>Tasks (M4)</h3><ul><li>File: <code>controllers/tasks.php</code>.</li><li>Managers add tasks with a person, phase, priority and due date.</li><li><strong>Only the person a task is assigned to can tick it</strong> (not even an admin).</li><li>Each task has a checklist and comments.</li></ul><p class="qa"><strong>Q: What if someone fakes the person in the form?</strong><br>A: The server checks the person is in your team.</p></section>
+    <section class="qcard"><h3>Files and materials (M4)</h3><ul><li>File: <code>app/uploads.php</code> (all upload rules in one place).</li><li>Only allowed types (a .php file is refused), 20 MB each.</li><li>Saved outside <code>public/</code> with a random name, so they can only be opened through a page that checks your team.</li></ul><p class="qa"><strong>Q: Why outside public/?</strong><br>A: So nobody can open a file by typing its address.</p></section>
+    <section class="qcard"><h3>Members (M4)</h3><ul><li>File: <code>controllers/members.php</code>.</li><li>Managers invite by email with a role and get a link to send.</li><li>Only the owner removes people. Their tasks become "not assigned".</li></ul><p class="qa"><strong>Q: What if a member sends a remove request by hand?</strong><br>A: The server answers 403 (not allowed).</p></section>
+    <section class="qcard"><h3>Edit profile (M5)</h3><ul><li>File: <code>controllers/profile.php</code>.</li><li>You can only edit yourself: the id comes from your session, never from the form.</li><li>Photos are checked by looking inside the file. Changing password needs the current one.</li></ul><p class="qa"><strong>Q: Can I edit someone else?</strong><br>A: No, there is no user id in the form to change.</p></section>
+    <section class="qcard"><h3>Manager dashboard and Search (M5)</h3><ul><li>Files: <code>controllers/manage.php</code>, <code>search.php</code>.</li><li>Dashboard: only owner and admins (<code>require_role</code>); a member gets 403.</li><li>Search: one box, searches courses, items, projects, tasks, materials, people, only in your team.</li></ul><p class="qa"><strong>Q: Is this the admin dashboard?</strong><br>A: Yes: role-protected overview of the team's work.</p></section>
+    <section class="qcard"><h3>Tests (M5)</h3><ul><li>Run: <code>C:\xampp\php\php.exe tests\run.php</code> &rarr; "104 passed, 0 failed".</li><li>The tests act like a browser: sign in as different people and check the answers (roles, other teams, bad input).</li><li>They use temporary data and delete it.</li></ul><p class="qa"><strong>Q: Why not PHPUnit?</strong><br>A: It needs extra tools; our own script is simple and we can explain it.</p></section>
+    <section class="qcard"><h3>Diagrams (M6)</h3><ul><li><strong>Use case:</strong> who (visitor, member, admin, owner) can do what.</li><li><strong>ERD:</strong> the tables and their links (initial = 7 core tables, final = 17).</li><li><strong>Sequence:</strong> adding a lecture with a file, from the button to the saved row.</li><li><strong>Class diagram:</strong> tables, controllers and helpers as boxes. <strong>Site map:</strong> how pages link.</li></ul><p class="qa"><strong>Q: Why no classes in the code?</strong><br>A: We wrote simple functions; the class diagram groups them logically.</p></section>
+    </div>
+
+    <h2>Part 7. How we built it (a short answer)</h2>
+    <p>"We built it in small steps: first the skeleton and the router, then the database and sign-in, then each page one by one,
+      then search, security polish, tests and design. Every database change is a numbered file, so you can see the order
+      (migrations 001 to 021). After each step we tested it."</p>
+
+    <h2>Part 8. The 20 questions you will most likely get</h2>
+    <table class="table"><tr><th>Question</th><th>Short answer</th></tr><tr><td>What is your project?</td><td>A private study hub for a team: courses, projects, tasks, members, deadlines.</td></tr><tr><td>What did you use?</td><td>PHP, MySQL, HTML, CSS, a little JavaScript, on XAMPP. No framework.</td></tr><tr><td>Why no framework?</td><td>To understand and explain every part ourselves.</td></tr><tr><td>What happens when I open a page?</td><td>Router &rarr; function &rarr; checks &rarr; database &rarr; view (Part 3).</td></tr><tr><td>How many tables?</td><td>17.</td></tr><tr><td>Show a relation.</td><td>One course has many items (course_id). Projects &harr; users through project_members.</td></tr><tr><td>What is a migration?</td><td>A numbered SQL file that creates or changes a table.</td></tr><tr><td>How do you stop SQL injection?</td><td>Prepared statements with ? placeholders.</td></tr><tr><td>How do you stop XSS?</td><td>e() on every printed value.</td></tr><tr><td>What is CSRF?</td><td>Another site sending our forms; stopped by a secret token in each form.</td></tr><tr><td>How are passwords stored?</td><td>Only as a hash.</td></tr><tr><td>How are roles checked?</td><td>On the server with require_role() on every action.</td></tr><tr><td>Can another team see our data?</td><td>No: every query filters by workspace_id; they get 404.</td></tr><tr><td>Where is validation?</td><td>In the browser for comfort, and again on the server (the one that counts).</td></tr><tr><td>Where is CRUD?</td><td>Courses, items, projects, tasks, materials: add, view, edit, delete.</td></tr><tr><td>Where is search / filter / sort?</td><td>Search box; course type tabs; deadlines sorted by date.</td></tr><tr><td>Where is the admin dashboard?</td><td>Manage page, owner and admins only.</td></tr><tr><td>Is it responsive?</td><td>Yes, it adapts to phone width (CSS media queries).</td></tr><tr><td>How did you test it?</td><td>104 automated tests plus clicking through every page.</td></tr><tr><td>What would you add next?</td><td>"Forgot password" by email, smaller photos.</td></tr></table>
+
+    <h2>Part 9. Who studies what</h2>
+    <table class="table"><tr><th>Member</th><th>Cards</th></tr><tr><td>M1</td><td>Sign in and join, Home</td></tr><tr><td>M2</td><td>Courses and Course</td></tr><tr><td>M3</td><td>Projects and the Project page</td></tr><tr><td>M4</td><td>Tasks, Files and materials, Members</td></tr><tr><td>M5</td><td>Edit profile, Manager dashboard and Search, Tests</td></tr><tr><td>M6</td><td>Diagrams, and Parts 3 to 5</td></tr></table>
+    <p>Everyone: read Parts 1 to 5 and Part 8, then open the site as <code>sara@demo.local</code> (admin) and
+      <code>omar@demo.local</code> (member), password <code>demo12345</code>, and click through your pages.
+      Then explain your cards to the team, and ask each other the questions in Part 8.</p>
+    <div class="callout callout-warn">Want more detail on something? Each part has a longer page with the real code: open <code>index.html</code> &rarr; "Go deeper". You do not need it for the discussion.</div>
+
+    <nav class="pager"><span></span><a href="index.html">All pages</a><a href="training-plan.html">Team training plan &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 12: Tests · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 12: Tests</h1>
+    <p class="muted">One command checks the whole site.</p>
+    <div class="callout callout-warn later"><strong>Changed later:</strong> There are now <strong>104</strong> automated checks (Steps 14, 16, 17 added more). See <a href="walk-14-tests.html">the tests walkthrough</a>.</div>
+    <h2>Run it</h2>
+    <p>Start Apache and MySQL, then in the <code>site</code> folder:</p>
+<pre><code>C:\xampp\php\php.exe tests\run.php</code></pre>
+    <p>Each line says PASS or FAIL, with a total at the end.</p>
+    <h2>How it works</h2>
+    <ol class="flow">
+      <li>It creates two temporary teams, so it can check that one never sees the other.</li>
+      <li>It sends real requests, like a browser, and keeps a cookie for each person.</li>
+      <li>It checks the answer: the status code, the text of the page, or the database.</li>
+      <li>It deletes what it created. Our own data is not touched.</li>
+    </ol>
+<pre><code>check('a member cannot open the Manager dashboard (403)',
+      get('member', '/manage')['code'] === 403);</code></pre>
+    <h2>Questions you might be asked</h2>
+    <details><summary>What kind of testing is this?</summary><p>Functional (end-to-end) tests: they use the site from outside, not single functions.</p></details>
+    <details><summary>Why no PHPUnit?</summary><p>We use no Composer. A short script of our own is enough and we can explain every line.</p></details>
+    <details><summary>Does passing mean no bugs?</summary><p>No. It means the checked cases work. The profile name bug passed every test until we added one for it.</p></details>
+    <details><summary>Status codes?</summary><p>200 fine, 302 go to another page, 403 not allowed, 404 not found, 500 server error.</p></details>
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

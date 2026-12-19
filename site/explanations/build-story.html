@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How we built it · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>How we built it</h1>
+    <p class="muted">The building process, step by step, and the reasons behind it.</p>
+
+    <div class="callout callout-info">The instructor may ask "How did you build it?". This is the answer: we built it in small steps, each one tested before the next. The migration files (001 to 021) are the written proof of the order.</div>
+    <h2>The method</h2>
+    <ul>
+      <li><strong>Start from a working skeleton</strong>, then add one feature at a time.</li>
+      <li><strong>Every change to the database is a new numbered file</strong> (a migration). We never edit an old one.</li>
+      <li><strong>Every step is tested</strong>: by hand in the browser, and from Step 12 by the automated tests (<code>tests/run.php</code>).</li>
+      <li><strong>Every step is written down</strong>: a technical note in <code>docs/steps/</code> and a plain-English page here.</li>
+      <li><strong>Plan first, then code</strong>: the use cases, ERD and sequence diagram (Phase 1) came first; the final ERD, class diagram and site map (Phase 2) were drawn from the finished database.</li>
+    </ul>
+    <h2>The steps</h2>
+    <table class="table"><tr><th>#</th><th>Step</th><th>What was added</th><th>Migrations</th><th>Read</th></tr><tr><td>1</td><td>Foundation</td><td>Router, bootstrap helpers, layout, 404, the dark theme.</td><td>-</td><td><a href="01-foundation.html">page</a></td></tr><tr><td>2</td><td>Database</td><td><code>db()</code>, the migration runner, users / workspaces / members.</td><td>001-003</td><td><a href="02-database.html">page</a></td></tr><tr><td>3</td><td>Sign in</td><td>Sessions, password hashing, CSRF, invitations, the owner script.</td><td>004</td><td><a href="03-sign-in.html">page</a></td></tr><tr><td>4</td><td>Members</td><td>Invite, roles, remove. The <code>can_*()</code> permission functions.</td><td>-</td><td><a href="04-members.html">page</a></td></tr><tr><td>5</td><td>Edit profile</td><td>Name, bio, picture; safe photo upload.</td><td>005</td><td><a href="05-profile.html">page</a></td></tr><tr><td>6</td><td>Courses</td><td>Courses and their items; validation; the type filter.</td><td>006-007</td><td><a href="06-courses.html">page</a></td></tr><tr><td>7</td><td>Projects</td><td>Projects and tasks; only the assignee ticks.</td><td>008-009</td><td><a href="07-projects.html">page</a></td></tr><tr><td>8</td><td>Home</td><td>Deadlines from two tables (UNION ALL), your tasks.</td><td>-</td><td><a href="08-home.html">page</a></td></tr><tr><td>9</td><td>Manager dashboard</td><td>Owner/admin overview, notes, last seen.</td><td>010-011</td><td><a href="09-manage.html">page</a></td></tr><tr><td>10</td><td>Search</td><td>One box, safe LIKE queries.</td><td>-</td><td><a href="10-search.html">page</a></td></tr><tr><td>11</td><td>Polish</td><td>Sign-in limit, error page, keyboard, phone layout.</td><td>012</td><td><a href="11-polish.html">page</a></td></tr><tr><td>12</td><td>Tests</td><td>Automated tests that act like a browser.</td><td>-</td><td><a href="12-tests.html">page</a></td></tr><tr><td>13</td><td>Design pass</td><td>Hero picture, closed add-forms, phone cards.</td><td>-</td><td><a href="13-design.html">page</a></td></tr><tr><td>14</td><td>Fixes after review</td><td>Six fixes from reading the whole code again.</td><td>-</td><td><a href="14-fixes.html">page</a></td></tr><tr><td>15</td><td>Design system</td><td>The original Campus look (tokens.css, campus.css).</td><td>-</td><td><a href="15-design-system.html">page</a></td></tr><tr><td>16</td><td>Full Project page</td><td>Team, phases, timeline, requirements, checklists, comments, materials, calendar, archive.</td><td>013-020</td><td><a href="16-project-page.html">page</a></td></tr><tr><td>17</td><td>Check everything</td><td>Every page as every role; files on course items; change password.</td><td>021</td><td><a href="17-files-and-checks.html">page</a></td></tr></table>
+    <div class="callout callout-warn">The step pages describe the site <em>as it was at that step</em>. Some things changed later (for example Step 15 replaced <code>theme.css</code> with the design system, Step 16 added phases). A yellow box at the top of those pages says what changed. The <a href="index.html#walk">walkthrough pages</a> always describe the site as it is now.</div>
+    <h2>How the database grew</h2>
+    <p>Open <code>database/migrations/</code> in VS Code: the file names tell the story.</p>
+    <figure class="code"><figcaption>database/migrations/</figcaption><pre><code>001_create_users.sql
+002_create_workspaces.sql
+003_create_workspace_members.sql
+004_create_invitations.sql
+005_add_avatar_to_users.sql
+006_create_courses.sql
+007_create_course_items.sql
+008_create_projects.sql
+009_create_tasks.sql
+010_add_last_seen_to_users.sql
+011_create_manager_notes.sql
+012_create_login_attempts.sql
+013_add_start_and_archive_to_projects.sql
+014_create_project_members.sql
+015_create_project_requirements.sql
+016_create_phases.sql
+017_add_phase_priority_description_to_tasks.sql
+018_create_checklist_items.sql
+019_create_task_comments.sql
+020_create_project_materials.sql
+021_create_item_files.sql</code></pre></figure>
+    <p>17 tables in the end (plus <code>migrations</code>, which only records which files already ran).</p>
+    <h2>Tools we used</h2>
+    <table class="table"><tr><th>XAMPP</th><td>Apache (web server), PHP 8, MariaDB (database), on Windows.</td></tr><tr><th>VS Code</th><td>Writing the code.</td></tr><tr><th>Browser + F12</th><td>Trying every page; the device toolbar for phone size.</td></tr><tr><th>Terminal</th><td><code>C:\xampp\php\php.exe database\migrate.php</code>, <code>tests\run.php</code>, <code>database\demo.php</code>.</td></tr><tr><th>Mermaid / SVG</th><td>The diagrams (built by <code>report-sources/build-diagrams.php</code>).</td></tr></table>
+    <h2>Questions you might be asked</h2>
+    <details><summary>Why no framework (Laravel)?</summary><p>The goal of the course is to understand how a web application works. With plain PHP every part (routing, templates, security) is code we wrote and can explain. A framework would hide it.</p></details><details><summary>How did you split the work?</summary><p>By pages: each member owns some pages and reviews another member's pages (see the Team Guide). Everyone can explain the shared parts: the request journey, the database and security.</p></details><details><summary>What would you add next?</summary><p>"Forgot password" by email, resizing photos, Markdown in notes, and a submitted mark on assignments.</p></details><details><summary>Why did the database change after Phase 1?</summary><p>Phase 1 designed the core (7 tables). Building the real pages showed what else was needed: invitations, login attempts, manager notes, and the full project page. Each change is a new migration, so the history is kept.</p></details>
+
+    <nav class="pager"><a href="walk-00-request.html">&larr; The journey of one request</a><a href="index.html">All pages</a><a href="walk-01-sign-in.html">Walkthrough: sign in, sign out, join by invitation &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

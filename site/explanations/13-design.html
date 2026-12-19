@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 13: Design · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 13: Design</h1>
+    <p class="muted">The same dark theme and red accent as the original Campus.</p>
+    <div class="callout callout-warn later"><strong>Changed later:</strong> Step 15 replaced this design with the original Campus design system; colours now live in <code>public/assets/ds/tokens.css</code> (there is no <code>theme.css</code> any more). See <a href="walk-13-front-end.html">the front-end walkthrough</a>.</div>
+    <h2>One picture, three places</h2>
+    <p>The class <code>.band</code> layers two gradients over the picture: one darkens it so text stays readable, one adds the red glow.</p>
+    <h2>Boxes that open without JavaScript</h2>
+<pre><code>&lt;details class="panel add"&gt;
+  &lt;summary&gt;Add a course&lt;/summary&gt;
+  &lt;form&gt;...&lt;/form&gt;
+&lt;/details&gt;</code></pre>
+    <p><code>&lt;details&gt;</code> is plain HTML. After a mistake we add <code>open</code>, so the error is visible.</p>
+    <h2>Responsive design</h2>
+    <p>A <em>media query</em> (<code>@media (max-width: 700px)</code>) applies only on narrow screens. There, each table row
+      becomes a card, and <code>data-label</code> supplies the column name.</p>
+    <h2>Questions you might be asked</h2>
+    <details><summary>How is the site responsive?</summary><p>Flexible grids, plus media queries for the phone layout.</p></details>
+    <details><summary>Where are the colours defined?</summary><p>Now in <code>public/assets/ds/tokens.css</code>, as variables (Step 15).</p></details>
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

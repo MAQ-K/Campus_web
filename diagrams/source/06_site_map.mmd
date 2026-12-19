@@ -1,0 +1,40 @@
+flowchart LR
+    login["Sign in<br/>/login"]
+    invite["Accept invitation<br/>/invite?token=..."]
+    home["Home<br/>/"]
+    projects["Projects<br/>/projects"]
+    courses["Courses<br/>/courses"]
+    members["Members<br/>/members"]
+    profile["Edit profile, change password<br/>/profile"]
+    search["Search<br/>/search?q=..."]
+    manage["Manager dashboard<br/>/manage"]
+    project["Project page<br/>/project?id=N"]
+    course["Course page<br/>/course?id=N"]
+    task["Task page<br/>/task?id=N"]
+    pedit["Edit project<br/>/project/edit?id=N"]
+    phedit["Edit phase<br/>/phase/edit?id=N"]
+    medit["Edit material<br/>/material/edit?id=N"]
+    pfile["Open a project file<br/>/file?id=N"]
+    cedit["Edit course<br/>/course/edit?id=N"]
+    iedit["Edit item (add files)<br/>/item/edit?id=N"]
+    ifile["Open an item file<br/>/item/file?id=N"]
+    tedit["Edit task<br/>/task/edit?id=N"]
+    login --> home
+    invite --> home
+    home --> projects
+    home --> courses
+    home --> members
+    home --> profile
+    home --> search
+    home --> manage
+    projects --> project
+    courses --> course
+    project --> task
+    project --> pedit
+    project --> phedit
+    project --> medit
+    project --> pfile
+    course --> cedit
+    course --> iedit
+    course --> ifile
+    task --> tedit

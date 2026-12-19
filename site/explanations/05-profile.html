@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 5: Edit profile · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 5: Edit profile</h1>
+    <p class="muted">Name, short description and picture. Open it by clicking your name in the top bar.</p>
+
+    <h2>Why nobody can edit another person</h2>
+<pre><code>$me = require_login();
+... UPDATE users SET name = ?, bio = ?, avatar = ? WHERE id = ?   // $me['id']</code></pre>
+    <p>The id comes from the session, never from the form. There is no number to change.</p>
+
+    <h2>The picture</h2>
+    <p>One column, <code>users.avatar</code>: empty means "show the first letter", otherwise it is a file name.
+      It was added by migration 005, without touching the earlier files.</p>
+
+    <h2>Uploading safely</h2>
+    <ol class="flow">
+      <li>The form needs <code>enctype="multipart/form-data"</code> to send a file. PHP puts it in <code>$_FILES</code>.</li>
+      <li>Size: at most 2 MB.</li>
+      <li><code>finfo</code> reads the file's <em>content</em> to find its real type. A name like <code>virus.png</code> proves nothing.</li>
+      <li><code>getimagesize()</code> must be able to read it as a picture.</li>
+      <li>We save it under a random name that we choose.</li>
+      <li>It goes in <code>storage/</code>, which the browser cannot open, so nothing there can be run.</li>
+    </ol>
+
+    <h2>Showing a photo</h2>
+    <p><code>/avatar?u=5</code> runs <code>avatar_file()</code>. It checks that you are signed in and that person 5 is in your
+      workspace, then sends the file.</p>
+
+    <h2>The avatar() helper</h2>
+    <p>The top bar, the Members list and the profile all show pictures. The code is written once and used in all three.</p>
+
+    <h2>One limit</h2>
+    <p>Photos are stored as they are. A phone photo can carry hidden information, such as where it was taken. Removing it
+      needs PHP's GD extension, which is off on our XAMPP.</p>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>What stops someone uploading a PHP file as a picture?</summary><p>Its content is not an image, so it is refused. Even a trick file would be saved with an image extension, outside the web folder.</p></details>
+    <details><summary>Why check in PHP when the input says accept="image/..."?</summary><p><code>accept</code> only helps the user pick a file. Anyone can send a request without our page.</p></details>
+    <details><summary>What if a name contains a script tag?</summary><p>It is stored as text, and <code>e()</code> shows it as text.</p></details>
+    <details><summary>Why a random file name?</summary><p>The visitor's name could overwrite another file or contain a path such as <code>../</code>.</p></details>
+
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

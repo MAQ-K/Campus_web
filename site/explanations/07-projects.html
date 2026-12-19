@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 7: Projects · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 7: Projects</h1>
+    <p class="muted">Projects with tasks, a person in charge of each task, and progress.</p>
+    <div class="callout callout-warn later"><strong>Changed later:</strong> Step 16 added the full Project page: team, phases, timeline, requirements, checklists, comments, materials, calendar, archive. See <a href="walk-04-projects.html">projects</a> and <a href="walk-05-tasks.html">tasks</a>.</div>
+
+    <h2>Two tables</h2>
+    <p>One project has many tasks (<code>tasks.project_id</code>). Each task may point to one user (<code>tasks.assignee_id</code>).
+      That column may be <code>NULL</code>, meaning "nobody yet".</p>
+
+    <h2>Who may do what</h2>
+    <table class="table">
+      <tr><th>See</th><td>Everyone in the team</td></tr>
+      <tr><th>Add, edit, delete projects and tasks</th><td>Owner and admin</td></tr>
+      <tr><th>Tick a task</th><td>Only the person it is assigned to</td></tr>
+    </table>
+<pre><code>function can_tick(array $me, array $task): bool
+{
+    return (int) $task['assignee_id'] === (int) $me['id'];
+}</code></pre>
+    <p>Not even the owner can tick someone else's task: people report their own work.</p>
+
+    <h2>Never trust the form</h2>
+    <p>The "Assigned to" list shows only your team, but a request can be forged with any number. <code>task_input()</code>
+      checks that the number really belongs to a team member.</p>
+
+    <h2>Progress</h2>
+<pre><code>COUNT(t.id) AS tasks,
+COALESCE(SUM(t.status = 'done'), 0) AS done</code></pre>
+    <p><code>t.status = 'done'</code> is 1 or 0, so adding them counts the finished tasks. <code>COALESCE</code> turns "nothing" into 0.</p>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>What happens to tasks when a member is removed?</summary><p>They become unassigned, ready for someone else.</p></details>
+    <details><summary>ON DELETE CASCADE or SET NULL?</summary><p>A task cannot exist without its project, so cascade. A task can exist without a person, so set null.</p></details>
+    <details><summary>Why does the tick form send "done" instead of just "toggle"?</summary><p>Pressing twice then gives the same result, not the opposite one.</p></details>
+    <details><summary>Where is the progress stored?</summary><p>Nowhere. It is counted from the tasks each time, so it can never be out of date.</p></details>
+
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

@@ -1,0 +1,31 @@
+@page { size: A4; margin: 16mm 14mm; }
+@page wide { size: A3 landscape; margin: 10mm; }
+* { box-sizing: border-box; }
+body { font-family: "Segoe UI", Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.5; color: #1a1a1a; }
+h1 { font-size: 22pt; margin: 0 0 4mm; color: #7a0f14; }
+h2 { font-size: 15pt; margin: 8mm 0 3mm; color: #7a0f14; border-bottom: 2px solid #B3141B; padding-bottom: 1mm; page-break-after: avoid; }
+h3 { font-size: 12pt; margin: 5mm 0 2mm; page-break-after: avoid; }
+p, li { orphans: 3; widows: 3; }
+table { border-collapse: collapse; width: 100%; margin: 3mm 0; font-size: 9.5pt; page-break-inside: auto; }
+tr { page-break-inside: avoid; }
+th, td { border: 1px solid #bbb; padding: 1.5mm 2.2mm; vertical-align: top; text-align: left; }
+th { background: #f3dcdc; }
+code, pre { font-family: Consolas, "Courier New", monospace; font-size: 9pt; }
+code { background: #f1f1f1; padding: 0 1mm; border-radius: 2px; }
+pre { background: #f6f6f6; border-left: 3px solid #B3141B; padding: 2.5mm 3mm; white-space: pre-wrap; page-break-inside: avoid; }
+.cover { text-align: center; padding-top: 55mm; page-break-after: always; }
+.cover h1 { font-size: 30pt; }
+.cover .sub { font-size: 14pt; color: #444; margin-top: 4mm; }
+.box { border: 1px solid #B3141B; background: #fdf3f3; padding: 3mm 4mm; margin: 3mm 0; border-radius: 3px; page-break-inside: avoid; }
+.say { border-left: 4px solid #2e7d32; background: #f1f8f1; padding: 2.5mm 4mm; margin: 3mm 0; page-break-inside: avoid; }
+.qa { page-break-inside: avoid; margin: 2mm 0; }
+.qa b { color: #7a0f14; }
+.wide { page: wide; page-break-before: always; page-break-after: always; text-align: center; }
+.wide h2 { text-align: left; margin-top: 0; }
+.wide img { width: 100%; max-height: 360mm; object-fit: contain; }
+.tight img { max-width: 100%; }
+.pb { page-break-before: always; }
+.small { font-size: 9pt; color: #555; }
+.sheet { page-break-before: always; }
+.tag { display: inline-block; background: #B3141B; color: #fff; padding: 0 2mm; border-radius: 2mm; font-size: 8.5pt; margin-right: 1mm; }
+.tag.g { background: #2e7d32; } .tag.y { background: #b26a00; }

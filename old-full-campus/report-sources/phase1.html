@@ -1,0 +1,121 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Campus - Phase 1</title><link rel="stylesheet" href="common.css"></head><body>
+
+<div class="cover">
+  <h1>Campus</h1>
+  <div class="sub">A private study hub for a university team<br>Web Engineering Project</div>
+  <h2 style="border:none;margin-top:18mm">Phase 1: Use case, initial ERD and one full scenario</h2>
+  <p class="small" style="margin-top:20mm">Team members: ______________________________________________<br><br>Plain PHP 8 and MySQL on XAMPP · HTML, CSS, vanilla JavaScript<br>Campus © 2026 MA.ALQERSH (owner). The diagrams were drawn from the real code and database.</p>
+</div>
+
+<h2 style="margin-top:0">Contents</h2>
+<ol>
+<li>Use case diagram (page 3), with two described use cases: the main path and the alternative paths</li>
+<li>Initial ERD: tables, relationships and keys</li>
+<li>Sequence diagram for one complete scenario, from clicking the button until the data is saved</li>
+</ol>
+<div class="box"><b>What Campus is.</b> Campus is an invite-only web application where one university team keeps its courses (lectures, sections, assignments and extra material), its team projects (phases and tasks), announcements and deadlines in one place. People sign in with an account. A <b>manager</b> (owner or admin) creates and edits courses, projects and members; a normal <b>member</b> reads everything, ticks lectures as studied, edits their own profile, and ticks tasks assigned to them.</div>
+
+<h3>The pages of this project</h3>
+<table><tr><th>Page</th><th>Address</th><th>Who</th></tr>
+<tr><td>Home (dashboard)</td><td>/</td><td>Every signed-in user</td></tr>
+<tr><td>Courses</td><td>/courses</td><td>Every signed-in user (managers can add and archive)</td></tr>
+<tr><td>Course</td><td>/course?id=N</td><td>Every signed-in user</td></tr>
+<tr><td>Project</td><td>/project?id=N</td><td>Every signed-in user (managers edit)</td></tr>
+<tr><td>Members</td><td>/members</td><td>Everyone sees the team; managers invite and manage</td></tr>
+<tr><td>Edit profile</td><td>/profile</td><td>Each person edits only their own</td></tr>
+<tr><td>Manager dashboard</td><td>/manage</td><td><b>Owner and admin only</b> (others get a 403 page)</td></tr>
+<tr><td>Login, accept invite, reset password</td><td>/login, /invite, /reset</td><td>Visitors</td></tr></table>
+
+<div class="wide"><h2>1. Use case diagram</h2><img src="/mnt/user-data/outputs/campus-web/diagrams/01_use_case.svg" style="width:100%;height:250mm;object-fit:contain"></div>
+
+<h2>1.1 Actors</h2>
+<table><tr><th>Actor</th><th>Description</th></tr>
+<tr><td>Visitor</td><td>Someone who is not signed in. They can only sign in, accept an invite (this is how registration works, because Campus is private) or use a reset link.</td></tr>
+<tr><td>Member</td><td>A signed-in team member with the role <code>member</code>.</td></tr>
+<tr><td>Admin</td><td>A member with extra rights: a manager. Everything a member can do, plus manage courses, projects, announcements and invites.</td></tr>
+<tr><td>Owner</td><td>The one person who created the workspace. Everything an admin can do, plus removing people.</td></tr></table>
+<p class="small">The dashed arrows between actors mean "is a": an Admin is a Member, and an Owner is an Admin. The role is stored in <code>workspace_members.role</code> and is checked on the server for every protected page.</p>
+
+<h2>1.2 Use case description UC-01: Manager adds a course</h2>
+<table>
+<tr><th style="width:32mm">Name</th><td>Add a course</td></tr>
+<tr><th>Actor</th><td>Manager (Owner or Admin)</td></tr>
+<tr><th>Goal</th><td>Create a new course for the current semester so the team can add lectures and assignments to it.</td></tr>
+<tr><th>Preconditions</th><td>The manager is signed in. A current semester exists.</td></tr>
+<tr><th>Trigger</th><td>The manager clicks "Add course" on the Courses page.</td></tr>
+<tr><th>Postcondition</th><td>A new row exists in <code>courses</code> and the course appears on Home and Courses. The manager sees "CODE added." on the new course page.</td></tr></table>
+<h3>Main path</h3>
+<ol>
+<li>The manager clicks <b>Add course</b>. The form opens in a popup.</li>
+<li>The system checks the role (<code>require_role('owner','admin')</code>) and that a current semester exists, then shows the form with a hidden CSRF token.</li>
+<li>The manager enters the course code and name, optionally the instructor and a description, and chooses a colour.</li>
+<li>The manager presses <b>Save</b>.</li>
+<li>The system checks the CSRF token and the role again.</li>
+<li>The system validates every field (code 1 to 20 characters, name 1 to 150, instructor up to 100, description up to 2000, colour in the form #RRGGBB).</li>
+<li>The system inserts the course with a prepared statement, linked to the current semester and to the creator.</li>
+<li>The system shows the message "CODE added." and opens the new course page.</li></ol>
+<h3>Alternative paths</h3>
+<table>
+<tr><th style="width:22mm">Step</th><th>Condition</th><th>What happens</th></tr>
+<tr><td>6</td><td><b>A1:</b> A field is empty or too long, or the colour is not valid</td><td>The same form is shown again with a clear error message. What the manager typed is kept. Nothing is saved. The manager corrects it and goes back to step 4.</td></tr>
+<tr><td>2</td><td><b>A2:</b> The user is a normal member</td><td>The server answers with the 403 page "You can't do that". The form never opens.</td></tr>
+<tr><td>2</td><td><b>A3:</b> No semester has been set up yet</td><td>The system shows "Set up the semester first." and redirects to the Courses page.</td></tr>
+<tr><td>5</td><td><b>A4:</b> The CSRF token is missing or wrong (for example the session expired)</td><td>The server stops with 403 and asks the user to refresh the page and try again. Nothing is saved.</td></tr></table>
+
+<h2>1.3 Use case description UC-02: Sign in</h2>
+<table>
+<tr><th style="width:32mm">Name</th><td>Sign in</td></tr>
+<tr><th>Actor</th><td>Visitor</td></tr>
+<tr><th>Goal</th><td>Open the private application with a personal account.</td></tr>
+<tr><th>Preconditions</th><td>The visitor already has an account (created from an invite) and is a team member.</td></tr>
+<tr><th>Postcondition</th><td>A session exists for the user and the Home page is shown.</td></tr></table>
+<h3>Main path</h3>
+<ol>
+<li>The visitor opens <code>/login</code> and types email and password. Optionally ticks "keep me signed in".</li>
+<li>The system checks the CSRF token.</li>
+<li>The system checks that this email has not failed too many times recently (rate limit).</li>
+<li>The system finds the account and verifies the password against the stored hash with <code>password_verify</code>.</li>
+<li>The system creates a fresh session id (<code>session_regenerate_id</code>), stores the user id in the session, and deletes the old failed attempts.</li>
+<li>The system redirects to the Home page.</li></ol>
+<h3>Alternative paths</h3>
+<table>
+<tr><th style="width:22mm">Step</th><th>Condition</th><th>What happens</th></tr>
+<tr><td>4</td><td><b>A1:</b> Wrong email or wrong password</td><td>The system records the failed attempt and shows "Wrong email or password." It gives the same message for an unknown email, so nobody can find out who has an account.</td></tr>
+<tr><td>3</td><td><b>A2:</b> Too many failed attempts</td><td>The system refuses and says to wait 15 minutes, even if the password is now correct.</td></tr>
+<tr><td>1</td><td><b>A3:</b> The visitor is already signed in</td><td>The system redirects straight to Home.</td></tr>
+<tr><td>2</td><td><b>A4:</b> The CSRF token is missing</td><td>The server stops with 403.</td></tr></table>
+
+<div class="wide"><h2>2. Initial ERD</h2><img src="/mnt/user-data/outputs/campus-web/diagrams/02_initial_erd.svg" style="width:100%;height:250mm;object-fit:contain"></div>
+
+<h2>2.1 Initial ERD explained</h2>
+<p>The first design only contains the core of the system: who the people are, what courses they study and what projects they work on. Every table has a <b>primary key (PK)</b>, a number that identifies one row. A <b>foreign key (FK)</b> is a column that points to the primary key of another table, which creates the relationship.</p>
+<table><tr><th>Table</th><th>What one row is</th><th>Keys</th></tr>
+<tr><td>users</td><td>One person with a login (email is unique, the password is stored as a hash)</td><td>PK id</td></tr>
+<tr><td>workspaces</td><td>The team space that owns all data</td><td>PK id</td></tr>
+<tr><td>workspace_members</td><td>A person inside a workspace and their role (owner, admin, member)</td><td>PK (workspace_id, user_id); FKs to workspaces and users</td></tr>
+<tr><td>invitations</td><td>An open invite link for an email, with its role and expiry</td><td>PK id; FK workspace_id, invited_by</td></tr>
+<tr><td>semesters</td><td>The current study period</td><td>PK id; FK workspace_id</td></tr>
+<tr><td>courses</td><td>One course of a semester</td><td>PK id; FK workspace_id, semester_id</td></tr>
+<tr><td>course_items</td><td>A lecture, section, assignment or extra item inside a course</td><td>PK id; FK course_id</td></tr>
+<tr><td>projects</td><td>A team project of a semester</td><td>PK id; FK workspace_id, semester_id</td></tr>
+<tr><td>project_members</td><td>Which users work on which project (many to many)</td><td>PK (project_id, user_id)</td></tr>
+<tr><td>tasks</td><td>A to-do inside a project, optionally assigned to one user</td><td>PK id; FK project_id, assignee_id</td></tr>
+<tr><td>announcements</td><td>A message posted to the whole team</td><td>PK id; FK workspace_id</td></tr></table>
+<h3>Relationships (cardinality)</h3>
+<ul>
+<li>One workspace has many members; one user can be a member through workspace_members (one to many on each side, so it is a many-to-many link table).</li>
+<li>One semester has many courses and many projects.</li>
+<li>One course has many course items. One project has many tasks.</li>
+<li>Users and projects are many-to-many through project_members. One user can be the assignee of many tasks; a task has zero or one assignee.</li></ul>
+
+<div class="wide"><h2>3. Sequence diagram: Manager adds a course</h2><img src="/mnt/user-data/outputs/campus-web/diagrams/03_sequence_add_course.png" style="width:100%;height:250mm;object-fit:contain"></div>
+
+<h2>3.1 How to read the sequence diagram</h2>
+<p>Each vertical line is something that takes part: the manager, the browser (with the small JavaScript file that opens the popup), the router <code>public/index.php</code>, the courses controller, the helper functions in <code>bootstrap.php</code>, and the MySQL database. Arrows go from the sender to the receiver in time order from top to bottom.</p>
+<ol>
+<li><b>Steps 1 to 10, opening the form.</b> The browser asks for <code>/courses/new</code>. The router looks the address up in its route table and calls <code>course_form_page()</code>. That function first checks the role, then asks the database for the current semester, and answers with the form.</li>
+<li><b>Steps 11 to 15, sending the form.</b> The browser posts the data to <code>/courses/save</code>. <code>course_save()</code> checks the CSRF token and the role, then trims and validates the fields.</li>
+<li><b>Alternative (steps 16 and 17).</b> If validation fails, the same form comes back with the error and the popup shows it. Nothing is saved.</li>
+<li><b>Main flow (steps 18 to 24).</b> The course is inserted with a prepared statement, a one-time message is stored with <code>flash()</code>, and the server redirects to the new course page, which shows the message.</li></ol>
+<div class="box">The pattern "check, validate, save, redirect" (POST / redirect / GET) is used by every form in Campus. It also stops a duplicate save when the user refreshes the page.</div>
+</body></html>

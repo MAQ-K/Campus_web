@@ -1,0 +1,403 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Campus - Team Guide</title><link rel="stylesheet" href="common.css"></head><body>
+
+<div class="cover">
+  <h1>Campus Team Guide</h1>
+  <div class="sub">Everything every team member must understand<br>before the live discussion</div>
+  <p class="small" style="margin-top:25mm">Read it in order. Each page sheet takes about 10 minutes.<br>Campus © 2026 MA.ALQERSH (owner).</p>
+</div>
+
+<h2 style="margin-top:0">How to use this guide</h2>
+<ol>
+<li><b>Part A (30 minutes, everyone):</b> the big picture and the vocabulary. After it you can explain how any page works.</li>
+<li><b>Part B (10 minutes per page):</b> one sheet for each of the pages. Each member becomes the <b>owner</b> of one or two pages, and the <b>reviewer</b> of another. Owner and reviewer must both be able to explain it without reading.</li>
+<li><b>Part C:</b> questions the instructor can ask, with answers. Practise them out loud.</li>
+<li><b>Part D:</b> the requirements checklist, with the place in the code that proves each one, and the test cases to run once on the real application.</li>
+<li><b>Part E:</b> the plan for today, Thursday, Friday and the discussion on Saturday.</li></ol>
+<div class="box"><b>Golden rule for the discussion:</b> answer in this order: <i>what the user sees → which file handles it → what it checks → what it saves in the database</i>. If you do not know a detail, say which file you would open to find it. That is what a developer does.</div>
+
+<h2>Suggested ownership</h2>
+<table><tr><th>Person</th><th>Owns (explains)</th><th>Reviews (can also explain)</th></tr>
+<tr><td>Team leader</td><td>Big picture, database (ERD), security, requirements</td><td>Every page, quickly</td></tr>
+<tr><td>Member 1</td><td>Login, invite (registration), Home</td><td>Members</td></tr>
+<tr><td>Member 2</td><td>Courses and Course</td><td>Profile</td></tr>
+<tr><td>Member 3</td><td>Project</td><td>Courses</td></tr>
+<tr><td>Member 4</td><td>Members and Edit profile</td><td>Manager dashboard</td></tr>
+<tr><td>Member 5</td><td>Manager dashboard and access control (roles)</td><td>Project</td></tr></table>
+<p class="small">Put the real names in this table. The team leader should rehearse swapping: the instructor may ask anyone about any page.</p>
+
+<h1 class="pb" style="font-size:18pt">Part A. The big picture</h1>
+
+<h2>A1. What happens when you open a page</h2>
+<p>Campus is a <b>server-rendered</b> website. The browser asks for an address; the server runs PHP, which reads the database and builds a complete HTML page; the browser only shows it. JavaScript is used for small extras (popups, copy buttons), not to build the pages.</p>
+<table><tr><th style="width:8mm">#</th><th>Step</th><th>File</th></tr>
+<tr><td>1</td><td>The browser requests an address, for example <code>/course?id=3</code></td><td>-</td></tr>
+<tr><td>2</td><td>Apache sends every request into the <code>public/</code> folder (only this folder is visible from the web; code and the <code>.env</code> secrets are not)</td><td><code>.htaccess</code>, <code>public/.htaccess</code></td></tr>
+<tr><td>3</td><td>The single entry point loads the helpers, the controllers and the route table, then runs the function that matches "METHOD /path"</td><td><code>public/index.php</code></td></tr>
+<tr><td>4</td><td>The <b>controller</b> function checks who you are (<code>require_login</code> / <code>require_role</code>), reads <code>$_GET</code> / <code>$_POST</code>, validates, and talks to the database</td><td><code>app/controllers/*.php</code></td></tr>
+<tr><td>5</td><td>The <b>view</b> is a PHP file that mixes HTML with small PHP parts to print the data. Every printed value goes through <code>e()</code></td><td><code>app/views/*.php</code></td></tr>
+<tr><td>6</td><td>The finished HTML is sent to the browser together with the CSS and JS files</td><td><code>public/assets/</code></td></tr></table>
+<pre>// public/index.php: the route table (a list of "METHOD /path" => function name)
+'GET /courses'        => 'courses_page',
+'POST /courses/save'  => 'course_save',
+...
+($routes[$_SERVER['REQUEST_METHOD'] . ' ' . $path] ?? 'not_found')();</pre>
+<p>This is a light version of the MVC idea: <b>Model</b> = database tables and the query helpers, <b>View</b> = <code>app/views</code>, <b>Controller</b> = <code>app/controllers</code>. There is no framework: everything is plain PHP.</p>
+
+<h2>A2. The folder map</h2>
+<table><tr><th>Folder / file</th><th>Purpose</th></tr>
+<tr><td><code>public/index.php</code></td><td>The router. Every request enters here.</td></tr>
+<tr><td><code>public/assets/</code></td><td>CSS (<code>theme.css</code>, <code>app.css</code>), JavaScript (<code>app.js</code>), images, avatars.</td></tr>
+<tr><td><code>app/bootstrap.php</code></td><td>Settings, session, database connection <code>db()</code>, helpers: <code>e()</code>, <code>view()</code>, CSRF, login, roles, queries used on several pages.</td></tr>
+<tr><td><code>app/controllers/</code></td><td>One file per area: auth, dashboard, courses, items, projects, tasks, members, profile, manage, ...</td></tr>
+<tr><td><code>app/views/</code></td><td>The HTML templates. <code>layout.php</code> is the frame (top bar, flash message, footer) that wraps the signed-in pages.</td></tr>
+<tr><td><code>config/app.php</code></td><td>App name, time zone, upload limit, login limit.</td></tr>
+<tr><td><code>database/migrations/</code></td><td>The numbered SQL files that build the database. <code>migrate.php</code> runs them.</td></tr>
+<tr><td><code>storage/</code></td><td>Uploaded files and logs. Not reachable from the web.</td></tr>
+<tr><td><code>.env</code></td><td>Database password and debug switch. Never shared or committed.</td></tr>
+<tr><td><code>docs/TECHNICAL.md</code></td><td>The detailed technical documentation of the project.</td></tr></table>
+
+<h2>A3. Vocabulary (learn these words)</h2>
+<table><tr><th style="width:42mm">Word</th><th>Meaning in simple words, and where Campus uses it</th></tr>
+<tr><td>Request / response</td><td>The browser asks (request), the server answers with a page (response). A <b>GET</b> request asks to read a page. A <b>POST</b> request sends form data to change something.</td></tr>
+<tr><td><code>$_GET</code>, <code>$_POST</code></td><td>PHP arrays holding what came in the address (<code>?id=3</code>) or in a submitted form.</td></tr>
+<tr><td>Session</td><td>Memory kept on the server for one browser, linked by a cookie. After login the session holds <code>user_id</code>; that is how the server knows who you are on the next request.</td></tr>
+<tr><td>Cookie</td><td>A small value the browser sends back automatically. The session cookie is HttpOnly (JavaScript cannot read it).</td></tr>
+<tr><td>Authentication</td><td>Proving who you are: email and password at <code>/login</code>.</td></tr>
+<tr><td>Authorization / role</td><td>What you are allowed to do. Role is <code>owner</code>, <code>admin</code> or <code>member</code>; checked by <code>require_role()</code> and the <code>can_*</code> functions.</td></tr>
+<tr><td>Hashing</td><td>A one-way scramble. Passwords are saved with <code>password_hash()</code>; at login <code>password_verify()</code> compares. The real password is never stored.</td></tr>
+<tr><td>Validation</td><td>Checking input before saving: not empty, not too long, a real date, the right type. Done on the server (always) and with HTML attributes like <code>required</code> and <code>maxlength</code> (nice for the user).</td></tr>
+<tr><td>SQL injection</td><td>An attack where input is treated as SQL code. Campus uses <b>prepared statements</b>: the SQL has <code>?</code> placeholders and the values are sent separately, so input can never become code.</td></tr>
+<tr><td>XSS</td><td>An attack where someone saves <code>&lt;script&gt;</code> in a field so it runs for other users. Campus prints every value through <code>e()</code> (<code>htmlspecialchars</code>), turning <code>&lt;</code> into harmless text.</td></tr>
+<tr><td>CSRF</td><td>An attack where another website makes your browser submit a form to Campus. Every form carries a secret token (<code>csrf_field()</code>) and every POST checks it (<code>verify_csrf()</code>).</td></tr>
+<tr><td>Rate limiting</td><td>Blocking after repeated failures: 5 wrong passwords per email within 15 minutes.</td></tr>
+<tr><td>Foreign key</td><td>A column that points to a row in another table, so relationships are kept correct by the database.</td></tr>
+<tr><td>CRUD</td><td>Create, Read, Update, Delete. In Campus "delete" usually means <b>archive</b> (<code>archived_at</code> gets a date) so nothing is lost.</td></tr>
+<tr><td>Migration</td><td>A numbered SQL file that changes the database structure. They run in order and are never edited after running.</td></tr>
+<tr><td>Flash message</td><td>A one-time message ("Profile saved.") stored in the session and shown on the next page.</td></tr>
+<tr><td>POST / redirect / GET</td><td>After a successful form the server redirects to a normal page, so refreshing does not send the form twice.</td></tr></table>
+
+<h2>A4. The three helpers every page uses</h2>
+<pre>// 1. Who is allowed? (app/bootstrap.php)
+function require_role(string ...$roles): array
+{
+    $user = require_login();                       // not signed in -> go to /login
+    if (!in_array($user['role'], $roles, true)) {
+        forbidden();                               // wrong role -> 403 page
+    }
+    return $user;
+}
+
+// 2. Is this form real? (every POST route starts with it)
+function verify_csrf()
+{
+    if (!hash_equals(csrf_token(), (string) ($_POST['_csrf'] ?? ''))) {
+        http_response_code(403);
+        exit('Your session expired. Go back, refresh the page and try again.');
+    }
+}
+
+// 3. Safe database read: placeholders, and always filtered by the team
+$stmt = db()->prepare('SELECT * FROM courses WHERE workspace_id = ? AND id = ?');
+$stmt->execute([$workspaceId, $id]);</pre>
+<p>And in every view: <code>&lt;?= e($course['name']) ?&gt;</code> prints a value safely.</p>
+
+<h2>A5. The roles</h2>
+<table><tr><th>Action</th><th>Owner</th><th>Admin</th><th>Member</th></tr>
+<tr><td>See every page except Manage</td><td>✔</td><td>✔</td><td>✔</td></tr>
+<tr><td>Open the Manager dashboard (<code>/manage</code>)</td><td>✔</td><td>✔</td><td>✘ (403)</td></tr>
+<tr><td>Add, edit, archive courses and projects; post announcements</td><td>✔</td><td>✔</td><td>✘</td></tr>
+<tr><td>Add and edit lectures, assignments and extra items</td><td>✔</td><td>✔</td><td>✔ (delete only their own)</td></tr>
+<tr><td>Invite people; switch member / admin</td><td>✔</td><td>✔</td><td>✘</td></tr>
+<tr><td>Create a password-reset link</td><td>anyone else</td><td>members only</td><td>✘</td></tr>
+<tr><td>Remove a person from the team</td><td>✔</td><td>✘</td><td>✘</td></tr>
+<tr><td>Tick a task as done</td><td colspan="3">only the person the task is assigned to</td></tr>
+<tr><td>Edit a profile</td><td colspan="3">only your own</td></tr></table>
+
+<!-- ===================== PART B ===================== -->
+<h1 class="pb" style="font-size:18pt">Part B. Page sheets</h1>
+
+<div class="sheet" style="page-break-before:avoid">
+<h2>B1. Login and Accept invite (registration)</h2>
+<p><span class="tag">Public pages</span> <code>/login</code> · <code>/invite?token=…</code> · <code>/reset?token=…</code></p>
+<table><tr><th style="width:36mm">What the user sees</th><td>A sign-in form (email, password, "keep me signed in"). A new person opens the link a manager sent, chooses a name and a password, and is signed in.</td></tr>
+<tr><th>Files</th><td>Controller <code>app/controllers/auth.php</code> (<code>login_page</code>, <code>login_submit</code>, <code>invite_page</code>, <code>invite_submit</code>, <code>reset_*</code>); helpers <code>attempt_login()</code>, <code>sign_in()</code>, <code>find_invite()</code> in <code>bootstrap.php</code>; views <code>login.php</code>, <code>invite.php</code>, <code>reset.php</code>.</td></tr>
+<tr><th>Tables</th><td><code>users</code>, <code>workspace_members</code>, <code>invitations</code>, <code>password_resets</code>, <code>remember_tokens</code>, <code>login_attempts</code>.</td></tr></table>
+<h3>How login works, step by step</h3>
+<ol>
+<li><code>login_submit()</code> starts with <code>verify_csrf()</code>.</li>
+<li><code>attempt_login()</code> counts failed tries for that email in the last 15 minutes. At 5 it refuses.</li>
+<li>It selects the user (only people who belong to the team) with a prepared statement.</li>
+<li><code>password_verify()</code> compares the typed password with the stored hash. For an unknown email it still checks against a dummy hash, so the answer takes the same time and nobody can discover which emails exist.</li>
+<li>Failure: a row goes into <code>login_attempts</code>, the form shows "Wrong email or password."</li>
+<li>Success: failed attempts are deleted and <code>sign_in()</code> calls <code>session_regenerate_id(true)</code> (a new session id, against session fixation) and stores <code>$_SESSION['user_id']</code>. Then redirect to Home.</li></ol>
+<h3>How registration works (invite-only)</h3>
+<ol>
+<li>A manager creates an invite on Members. The server makes a random token with <code>random_bytes</code>, saves <b>only its hash</b> with the email, role and expiry, and shows the link once.</li>
+<li>The new person opens the link. <code>find_invite()</code> finds an open (not used, not expired) invite for that token's hash.</li>
+<li>They type a name and a password (8 characters minimum, both fields equal). <code>invite_submit()</code> validates, then in <b>one database transaction</b>: marks the invite used, creates the <code>users</code> row with <code>password_hash()</code>, adds the <code>workspace_members</code> row with the invited role. The invite is marked used first, so a double click cannot create two accounts.</li></ol>
+<div class="say"><b>Why no public register form?</b> Campus is a private workspace for one team. Open registration would let strangers in. Invite-only registration is a deliberate security decision, and it still gives every person their own account, password and role.</div>
+<div class="qa"><b>Q: How do you protect passwords?</b> Only a bcrypt hash made by <code>password_hash()</code> is stored; verification uses <code>password_verify()</code>. Attempts are rate-limited, the session id is renewed on login, and the cookie is HttpOnly.</div>
+<div class="qa"><b>Q: What is "keep me signed in"?</b> A random token is stored in a cookie and, as a hash, in <code>remember_tokens</code>. If the session has ended, the token logs the user back in. It is deleted on logout or password reset.</div>
+</div>
+
+<div class="sheet">
+<h2>B2. Home (dashboard)</h2>
+<p><span class="tag g">Everyone signed in</span> <code>/</code></p>
+<table><tr><th style="width:36mm">What the user sees</th><td>A welcome hero with the latest announcements, quick jump boxes, project cards, course cards, the number of things due and overdue, the next task, and this month's calendar.</td></tr>
+<tr><th>Files</th><td>Controller <code>controllers/dashboard.php</code> → <code>dashboard_page()</code>. View <code>views/dashboard.php</code> inside layout <code>layout_home.php</code>; top bar <code>topbar.php</code>.</td></tr>
+<tr><th>Helpers used</th><td><code>current_semester()</code>, <code>semester_courses()</code>, <code>semester_projects()</code>, <code>announcements()</code>, <code>unread_announcements()</code>, <code>upcoming()</code>, <code>my_tasks()</code>, <code>calendar_entries()</code>.</td></tr>
+<tr><th>Tables read</th><td><code>semesters</code>, <code>courses</code>, <code>course_items</code>, <code>item_progress</code>, <code>projects</code>, <code>tasks</code>, <code>events</code>, <code>announcements</code>, <code>announcement_reads</code>.</td></tr></table>
+<h3>The code flow</h3>
+<pre>function dashboard_page()
+{
+    $user = require_login();              // 1. must be signed in
+    $ws = (int) $user['workspace_id'];    // 2. everything is filtered by the team
+    $semester = current_semester($ws);    // 3. the current semester (or none)
+    $upcoming = upcoming($ws);            // 4. deadlines: assignments + tasks + events
+    ...
+    view('dashboard', [ 'courses' =&gt; semester_courses(...), 'projects' =&gt; ..., ... ], 'layout_home');
+}</pre>
+<ul>
+<li><b>Upcoming / overdue counts</b>: <code>upcoming()</code> runs one SQL query that joins three sources (course assignments, tasks, events). PHP then counts how many are due within 7 days and how many are overdue (<code>is_overdue()</code>: due date passed and not submitted / done).</li>
+<li><b>Course cards</b> show the next open deadline and "studied X of Y" for the signed-in user (sub-queries in <code>semester_courses()</code>).</li>
+<li><b>Unread announcements</b>: an announcement is "new" for a person until a row exists in <code>announcement_reads</code>.</li>
+<li>The page changes with the role: managers see add buttons and the Manage tab; members do not. The check is repeated on the server for every action; hiding a button is never the protection.</li></ul>
+<div class="qa"><b>Q: Where does the dashboard get its data and how is it limited to our team?</b> From the helper functions in <code>bootstrap.php</code>. Each query has <code>WHERE workspace_id = ?</code> with the workspace of the signed-in user.</div>
+<div class="qa"><b>Q: What happens if there is no semester yet?</b> <code>current_semester()</code> returns null; the page shows empty lists and a manager is guided to set the semester up on the Courses page.</div>
+</div>
+
+<div class="sheet">
+<h2>B3. Courses page</h2>
+<p><span class="tag g">Everyone signed in</span> <span class="tag">Managers: add / archive</span> <code>/courses</code></p>
+<table><tr><th style="width:36mm">What the user sees</th><td>All courses of the current semester as cards (code, name, instructor, next deadline, studied progress), plus archived courses and the semester setup. Managers also see "Add course".</td></tr>
+<tr><th>Files</th><td><code>controllers/courses.php</code>: <code>courses_page()</code>, <code>semester_save()</code>, <code>course_form_page()</code>, <code>course_save()</code>, <code>course_archive()</code>. Views: <code>courses_hub.php</code>, <code>course_grid.php</code> (cards), <code>course_form.php</code> (popup form).</td></tr>
+<tr><th>Tables</th><td><code>semesters</code>, <code>courses</code>, <code>course_items</code>, <code>item_progress</code>.</td></tr></table>
+<h3>CRUD on courses</h3>
+<table><tr><th>Operation</th><th>Route → function</th><th>Rules</th></tr>
+<tr><td>Read (list)</td><td>GET /courses → <code>courses_page()</code></td><td>Any signed-in user; ordered by course code.</td></tr>
+<tr><td>Create form</td><td>GET /courses/new → <code>course_form_page()</code></td><td><code>require_role('owner','admin')</code>; needs a semester.</td></tr>
+<tr><td>Create / Update</td><td>POST /courses/save → <code>course_save()</code></td><td>CSRF, role, validation, then INSERT or UPDATE (prepared).</td></tr>
+<tr><td>Delete = archive</td><td>POST /courses/archive → <code>course_archive()</code></td><td>Sets <code>archived_at = NOW()</code>; restore sets it back to NULL.</td></tr></table>
+<h3>The validation in <code>course_save()</code></h3>
+<pre>if ($course['code'] === '' || mb_strlen($course['code']) &gt; 20)       $error = 'Enter a course code (up to 20 characters)...';
+elseif ($course['name'] === '' || mb_strlen($course['name']) &gt; 150)  $error = 'Enter the course name (up to 150 characters).';
+elseif (!preg_match('/^#[0-9a-fA-F]{6}$/', $course['color']))         $error = 'Pick a color.';
+...
+if ($error) { view('course_form', [... 'error' =&gt; $error]); return; }   // show the form again, nothing saved</pre>
+<p>The HTML form also has <code>required</code> and <code>maxlength</code> for instant feedback, but the server never trusts the browser: the PHP checks are the real validation.</p>
+<div class="qa"><b>Q: Why do you archive instead of delete?</b> To avoid losing study material by mistake and to keep who created old work. Archived courses are hidden from the dashboard and can be restored.</div>
+<div class="qa"><b>Q: Can a member add a course by typing the address?</b> No. <code>course_form_page()</code> and <code>course_save()</code> both call <code>require_role('owner','admin')</code>, so the server answers 403.</div>
+</div>
+
+<div class="sheet">
+<h2>B4. Course page</h2>
+<p><span class="tag g">Everyone signed in</span> <code>/course?id=N</code> · item pages <code>/item?id=N</code></p>
+<table><tr><th style="width:36mm">What the user sees</th><td>A header with the course information and progress, an About panel, and four tabs: <b>Lectures, Sections, Assignments, Extra</b>. A person can tick a lecture or section as "studied". Assignments show due date, status and who is assigned; an overdue assignment is marked.</td></tr>
+<tr><th>Files</th><td><code>controllers/courses.php</code> → <code>course_page()</code>; <code>controllers/items.php</code> (<code>item_form_page</code>, <code>item_save</code>, <code>item_page</code>, <code>item_studied</code>, <code>item_delete</code>); <code>controllers/files.php</code> (uploads); views <code>course.php</code>, <code>item.php</code>, <code>item_form.php</code>.</td></tr>
+<tr><th>Tables</th><td><code>courses</code>, <code>course_items</code> (one table, a <code>type</code> column for the four tabs), <code>item_assignees</code>, <code>item_progress</code>, <code>attachments</code>, <code>comments</code>.</td></tr></table>
+<h3>Code flow of <code>course_page()</code></h3>
+<ol>
+<li><code>require_login()</code>.</li>
+<li><code>find_course($workspace_id, $_GET['id'])</code> loads the course <b>of this team only</b>; if it does not exist or belongs to another team, <code>not_found()</code> shows a 404. (This prevents guessing ids from another team.)</li>
+<li>The requested tab is checked against the allowed list <code>ITEM_TYPES</code>; anything else falls back to "lecture".</li>
+<li><code>course_items()</code> loads the items of each tab for this user (including "studied at" and the assignees' names).</li>
+<li><code>view('course', …)</code> prints the header, the tabs and the lists. Tab switching is done in the browser by <code>app.js</code> without reloading.</li></ol>
+<ul>
+<li><b>Studied tick:</b> POST <code>/items/studied</code> inserts or removes one row in <code>item_progress</code> (user + item). It is per person, so progress belongs to each user.</li>
+<li><b>Items</b> (lecture, section, assignment, extra) are created and edited by any member; deleting (archiving) is limited by <code>can_delete()</code>: managers can archive anything, members only what they created.</li>
+<li><b>Summaries</b> are written in Markdown; the page shows them as formatted text after sanitising (DOMPurify), so no script can be injected.</li>
+<li><b>Files:</b> uploads are checked by extension <i>and</i> real file type, limited to 50 MB, stored under a random name outside the web folder, and served only by a PHP route that checks you are signed in.</li></ul>
+<div class="qa"><b>Q: How does one table hold lectures, sections and assignments?</b> <code>course_items.type</code> is an ENUM (lecture, section, assignment, extra). Columns not needed by a type (like <code>due_at</code> for a lecture) stay empty. It avoids four almost identical tables.</div>
+<div class="qa"><b>Q: How do you know a user studied a lecture?</b> A row (item, user, time) in <code>item_progress</code>. The card shows <code>COUNT</code> of such rows divided by the number of lectures and sections.</div>
+</div>
+
+<div class="sheet">
+<h2>B5. Project page</h2>
+<p><span class="tag g">Everyone signed in</span> <span class="tag">Managers edit</span> <code>/projects</code> · <code>/project?id=N</code></p>
+<table><tr><th style="width:36mm">What the user sees</th><td>The project header (status, dates, team), the brief, the requirements checklist (what the instructor grades), the plan with ordered <b>phases</b>, a timeline, the <b>tasks</b> grouped under each person, materials, and a project calendar.</td></tr>
+<tr><th>Files</th><td><code>controllers/projects.php</code> (<code>projects_page</code>, <code>project_form_page</code>, <code>project_save</code>, <code>project_page</code>, <code>project_archive</code>, requirement functions); <code>controllers/tasks.php</code> (phases, tasks, checklist); <code>controllers/materials.php</code>; views <code>projects_hub.php</code>, <code>project_grid.php</code>, <code>project.php</code>, <code>project_form.php</code>, <code>task.php</code>, <code>task_form.php</code>, <code>phase_form.php</code>.</td></tr>
+<tr><th>Tables</th><td><code>projects</code>, <code>project_members</code>, <code>phases</code>, <code>tasks</code>, <code>checklist_items</code>, <code>project_requirements</code>, <code>attachments</code>, <code>events</code>.</td></tr></table>
+<h3>Roles on this page</h3>
+<ul><li>Everybody can <b>read</b> projects.</li><li>Only owner and admin <b>create, edit and archive</b> projects, phases and tasks.</li><li>Only the person a task is <b>assigned to</b> can tick it (and its checklist lines): <code>is_assignee()</code>. Nobody else, not even an admin.</li></ul>
+<h3>Code flow</h3>
+<ol>
+<li><code>project_page()</code>: <code>require_login()</code>, <code>find_project()</code> (404 if not in this team), then collects <code>project_team()</code>, <code>project_phases()</code>, <code>project_tasks()</code>, requirements, materials and the calendar entries, and prints them with one view.</li>
+<li><code>project_save()</code>: <code>verify_csrf()</code> → <code>require_role('owner','admin')</code> → read fields → validate (name 1 to 150, description up to 5000, real dates, due date not before start, status must be one of <code>PROJECT_STATUSES</code>) → <b>transaction</b>: INSERT/UPDATE the project, delete and re-insert the <code>project_members</code> rows, write the activity log → redirect to the project.</li>
+<li>The team list is filtered with <code>array_intersect</code> so only real members of this team can be added, even if someone forges the form.</li></ol>
+<div class="say"><b>Why a transaction?</b> Saving a project writes to several tables. A transaction makes it all-or-nothing: if one step fails, nothing is half-saved.</div>
+<div class="qa"><b>Q: How is the project progress calculated?</b> The cards count the tasks of the project and how many have status <code>done</code>, and show "50% done · 1 of 2 tasks".</div>
+<div class="qa"><b>Q: Why can an admin not tick a member's task?</b> A deliberate rule of the team: the person responsible reports their own work. It is checked on the server with <code>is_assignee()</code>.</div>
+</div>
+
+<div class="sheet">
+<h2>B6. Members page</h2>
+<p><span class="tag g">Everyone sees the team</span> <span class="tag">Managers manage it</span> <code>/members</code></p>
+<table><tr><th style="width:36mm">What the user sees</th><td>The team table with picture, name, email, short bio, role and join date. Managers also see "Invite someone", pending invites and action buttons for each person.</td></tr>
+<tr><th>Files</th><td><code>controllers/members.php</code>: <code>members_page</code>, <code>member_invite</code>, <code>invite_revoke</code>, <code>member_role</code>, <code>member_reset</code>, <code>member_remove</code>. Permission helpers in <code>bootstrap.php</code>: <code>can_invite</code>, <code>can_change_role</code>, <code>can_reset_password</code>, <code>can_remove</code>. View <code>members.php</code>.</td></tr>
+<tr><th>Tables</th><td><code>users</code>, <code>workspace_members</code>, <code>invitations</code>, <code>password_resets</code>.</td></tr></table>
+<h3>The permission rules (one place, used by the page and the POST routes)</h3>
+<pre>// Only the owner removes people, and never themselves.
+function can_remove(array $me, array $target): bool
+{
+    return $me['role'] === 'owner' &amp;&amp; $target['role'] !== 'owner' &amp;&amp; (int) $target['id'] !== (int) $me['id'];
+}</pre>
+<p>The same function decides whether the button is shown <i>and</i> whether the server accepts the request, so the two can never disagree.</p>
+<h3>Flows</h3>
+<ul>
+<li><b>Invite:</b> validates the email (<code>FILTER_VALIDATE_EMAIL</code>) and the role, refuses an email that is already in the team, deletes any older open invite for the same email, stores the token hash, and shows the link once to copy and send (for example on WhatsApp).</li>
+<li><b>Change role:</b> owner and admin can switch someone between member and admin, but not the owner and not themselves.</li>
+<li><b>Reset link:</b> a one-time link so a person can choose a new password. Using it also signs out their other devices.</li>
+<li><b>Remove:</b> owner only. The person's <code>workspace_members</code> row is deleted, their sessions are ended, but their <code>users</code> row stays so the work they created keeps its author.</li></ul>
+<div class="qa"><b>Q: What if a member tries to POST to <code>/members/remove</code> directly?</b> <code>require_role('owner')</code> returns the 403 page. Hiding the button is only for comfort; the rule is enforced on the server.</div>
+</div>
+
+<div class="sheet">
+<h2>B7. Edit profile</h2>
+<p><span class="tag g">Everyone, own profile only</span> <code>/profile</code></p>
+<table><tr><th style="width:36mm">What the user sees</th><td>A form with name, a short description (bio) and a picture: one of six built-in avatars, an uploaded photo, or initials.</td></tr>
+<tr><th>Files</th><td><code>controllers/profile.php</code>: <code>profile_page</code>, <code>profile_save</code>, <code>avatar_problem</code>, <code>shrink_avatar</code>, <code>avatar_file</code>. View <code>profile.php</code>.</td></tr>
+<tr><th>Table</th><td><code>users</code> (columns <code>name</code>, <code>bio</code>, <code>avatar</code>).</td></tr></table>
+<h3>Why this page is safe by design</h3>
+<p>The page never receives a user id. It always updates <code>$user['id']</code>, the person in the session. So nobody can edit someone else's profile by changing a number.</p>
+<h3>Validation in <code>profile_save()</code></h3>
+<ul>
+<li>Name: required, up to 100 characters.</li>
+<li>Bio: up to 300 characters.</li>
+<li>Picture choice: must be <code>keep</code>, <code>none</code>, or one of the real default avatar files.</li>
+<li>Uploaded photo: must be JPG, PNG, WebP or GIF; the real file type (<code>finfo</code>) must match the extension; <code>getimagesize</code> must read it and it must not be larger than 6000 px; size limit applies. A big photo is shrunk to 512 px and its hidden camera data (including GPS location) is removed.</li>
+<li>On any error the form is shown again with a message and nothing is saved; on success: UPDATE with a prepared statement, flash "Profile saved.", redirect.</li>
+<li>The photo is stored under a random name in <code>storage/avatars/</code> and served by <code>avatar_file()</code> only to signed-in teammates.</li></ul>
+<div class="qa"><b>Q: What stops someone uploading a PHP file as a picture?</b> Extension and real content type must both say image; the file is saved without its original name; and <code>storage/</code> is outside the web folder, so it could never be executed.</div>
+<div class="qa"><b>Q: What if a user types a script tag in their name?</b> It is saved as text, and every view prints it through <code>e()</code>, so the browser shows the characters instead of running them.</div>
+</div>
+
+<div class="sheet">
+<h2>B8. Manager dashboard</h2>
+<p><span class="tag">Owner and admin only</span> <code>/manage</code></p>
+<table><tr><th style="width:36mm">What the user sees</th><td>Three numbers (due in 7 days, overdue, active today); quick actions (add content, update calendar, announce, send a Telegram message, invite someone); <b>Needs you</b> (overdue work, assignments without a final copy, lectures with no summary yet, unassigned tasks, announcements people have not read); <b>This week</b>; <b>Team today</b> (last seen, last activity, lectures studied in 7 days); private manager notes; recent announcements with how many read them.</td></tr>
+<tr><th>Files</th><td><code>controllers/manage.php</code>: <code>manage_page()</code>, <code>manage_unread()</code>, <code>manage_notes()</code>, note add/delete, <code>notify_send()</code>; views <code>manage.php</code>, <code>content_form.php</code>, <code>invite_form.php</code>, <code>notify_form.php</code>.</td></tr>
+<tr><th>Tables</th><td><code>manager_notes</code>, <code>users.last_seen_at</code>, <code>course_items</code>, <code>attachments</code>, <code>tasks</code>, <code>announcements</code>, <code>announcement_reads</code>, <code>activity_log</code>, <code>item_progress</code>.</td></tr></table>
+<h3>Access control (the most important line of this page)</h3>
+<pre>function manage_page()
+{
+    $user = require_role('owner', 'admin');   // anyone else gets the 403 page
+    ...</pre>
+<p>A member can see that the page exists only if they type <code>/manage</code>; they get "You can't do that" and no data is loaded. The Manage tab is also hidden for members, but the server check is what protects the page.</p>
+<h3>How the "Needs you" list is built</h3>
+<ol>
+<li><b>Overdue:</b> <code>upcoming()</code> returns deadlines; those with a date in the past become "Overdue". For assignments, a query checks whether a final copy was uploaded.</li>
+<li><b>Missing summaries:</b> lectures and sections of the last 14 days whose <code>body_md</code> is empty.</li>
+<li><b>Unassigned tasks:</b> <code>COUNT(*) … WHERE assignee_id IS NULL AND status &lt;&gt; 'done'</code> grouped by project.</li>
+<li><b>Unread announcements:</b> people who have no row in <code>announcement_reads</code> for a recent announcement.</li></ol>
+<p><b>Team today:</b> every signed-in page request updates <code>users.last_seen_at</code>, but at most once every 5 minutes, so the database is not hit on every click.</p>
+<div class="qa"><b>Q: Is this an admin dashboard in the sense of the requirements?</b> Yes: it is restricted by role, it gives managers an overview of the whole system (deadlines, people, activity) and lets them act (invite, announce, add content, add notes).</div>
+<div class="qa"><b>Q: Where is the data of the three numbers calculated?</b> In <code>manage_page()</code>: <code>upcoming($ws, 7)</code> is filtered in PHP into "late" and "due in 7 days"; "active today" counts users whose <code>last_seen_at</code> is today.</div>
+</div>
+
+<!-- ===================== PART C ===================== -->
+<h1 class="pb" style="font-size:18pt">Part C. Questions the instructor may ask</h1>
+<h3>About the project</h3>
+<div class="qa"><b>1. What is Campus and who uses it?</b> A private study hub for one university team: courses with lectures, sections, assignments and files; team projects with phases and tasks; announcements, a calendar and one list of every deadline.</div>
+<div class="qa"><b>2. Which technologies did you use and why?</b> PHP 8 and MySQL on XAMPP, with HTML, CSS and vanilla JavaScript. No framework, so every line is understandable and nothing is hidden. The server builds the pages; JavaScript only adds small conveniences.</div>
+<div class="qa"><b>3. How is the code organised?</b> A route table in <code>public/index.php</code> sends each address to a controller function; controllers do checks and database work; views print HTML. Shared functions are in <code>bootstrap.php</code>.</div>
+<div class="qa"><b>4. Why did you use a function-based design and not classes?</b> For a small team application, plain functions with clear names are simpler to read and test. The class diagram groups them logically.</div>
+<h3>Users, registration and roles</h3>
+<div class="qa"><b>5. Where are registration and login?</b> Registration is the invite page (<code>/invite</code>); login is <code>/login</code>. Both are in <code>controllers/auth.php</code>.</div>
+<div class="qa"><b>6. How do roles work?</b> The role (owner, admin, member) is a column in <code>workspace_members</code>. <code>require_role()</code> checks it for protected pages, and <code>can_*</code> functions check finer rules. All checks are on the server.</div>
+<div class="qa"><b>7. Show me what a member cannot do.</b> Open <code>/manage</code> or <code>/courses/new</code> as a member: 403 page. Try to POST to a manager route: 403.</div>
+<h3>Database</h3>
+<div class="qa"><b>8. How many tables and how are they related?</b> 26 tables. The core is workspace → semester → courses → course items, and semester → projects → phases and tasks. Users connect through link tables (workspace_members, project_members, item_progress, item_assignees).</div>
+<div class="qa"><b>9. What is a foreign key and what does cascade do?</b> A foreign key makes a column point to another table's row. <code>ON DELETE CASCADE</code> removes the children when a parent is really removed; <code>SET NULL</code> only clears the link.</div>
+<div class="qa"><b>10. Why <code>archived_at</code>?</b> A soft delete: the row stays, it is only hidden. It protects against mistakes and keeps history.</div>
+<div class="qa"><b>11. How do you change the database later?</b> By adding a new numbered migration file; the runner applies only those not yet recorded in the <code>migrations</code> table.</div>
+<h3>CRUD, validation and errors</h3>
+<div class="qa"><b>12. Show a full CRUD.</b> Courses: create/update <code>course_save()</code>, read <code>courses_page()</code> and <code>course_page()</code>, delete = archive <code>course_archive()</code>.</div>
+<div class="qa"><b>13. Where do you validate?</b> In the PHP controller (the real protection) and with HTML attributes in the form (comfort). Errors show in a message and the form keeps the user's input.</div>
+<div class="qa"><b>14. What happens on an unknown page or someone else's id?</b> A friendly 404 page; for forbidden actions a 403 page; unexpected server errors are written to a log, never shown to visitors.</div>
+<h3>Security</h3>
+<div class="qa"><b>15. How do you prevent SQL injection?</b> Every query uses prepared statements with <code>?</code> placeholders and PDO with real (not emulated) prepares.</div>
+<div class="qa"><b>16. How do you prevent XSS?</b> Every printed value goes through <code>e()</code>. Markdown is sanitised with DOMPurify, and a strict Content-Security-Policy blocks inline scripts.</div>
+<div class="qa"><b>17. What is CSRF and how do you stop it?</b> A forged form sent from another site. Each form has a random per-session token; every POST starts with <code>verify_csrf()</code>.</div>
+<div class="qa"><b>18. How are passwords and sessions protected?</b> bcrypt hashes; rate limit of 5 failures per 15 minutes; <code>session_regenerate_id</code> on login; HttpOnly, SameSite cookies; tokens stored as hashes.</div>
+<div class="qa"><b>19. Can I read another team's data by changing an id?</b> No. Every query also filters by <code>workspace_id</code> of the signed-in user, so the row is simply "not found".</div>
+<div class="qa"><b>20. How are uploads secured?</b> Extension and real MIME type must match, size limit, random file names, stored outside the web folder, served only to signed-in users by a PHP route.</div>
+<h3>Interface</h3>
+<div class="qa"><b>21. Is it responsive?</b> The layout uses flexible widths, a viewport meta tag and a mobile layout (the sidebar becomes a top bar with scrolling links; touch targets are at least 44 px). <i>Open it on a phone or in the browser's device mode before the discussion and be ready to show it.</i></div>
+<div class="qa"><b>22. Where is search, filtering and sorting?</b> A global search (<code>/search</code>) over titles and text, a calendar filter by course or project, and ordered lists (courses by code, tasks by priority and due date, members by role).</div>
+<div class="qa"><b>23. Why do forms open in a popup?</b> A <code>&lt;dialog&gt;</code> opened by <code>app.js</code> posts in the background. If validation fails the form with the error returns into the popup; a redirect means "saved". Without JavaScript the same forms work as normal pages.</div>
+<h3>Process</h3>
+<div class="qa"><b>24. How did you test?</b> Manual test cases for each page (Part D) and scripted HTTP checks recorded in <code>docs/TECHNICAL.md</code> section 14 (CSRF on every POST, roles, validation, cross-team access).</div>
+<div class="qa"><b>25. What would you improve next?</b> A "change my password" page, email sending instead of copied links, on-page filter and sort on every list, automated unit tests.</div>
+<div class="qa"><b>26. What did each of you do?</b> Each member should name their page, its controller function, its view file and its tables (Part B).</div>
+
+<!-- ===================== PART D ===================== -->
+<h1 class="pb" style="font-size:18pt">Part D. Requirements checklist and test cases</h1>
+
+<h2>D1. Requirement checklist with proof</h2>
+<table><tr><th>Requirement</th><th>Where it is in Campus</th><th>Status</th></tr>
+<tr><td>User registration, login, role-based access</td><td>Invite-based registration (<code>invite_submit()</code>), login (<code>attempt_login()</code>), roles in <code>workspace_members</code>, <code>require_role()</code></td><td>Done. Explain why registration is invite-only.</td></tr>
+<tr><td>Responsive interface (desktop and mobile)</td><td>Viewport meta, flexible layout, mobile top bar, 44 px targets (<code>layout.php</code>, <code>app.css</code>)</td><td><b>To verify:</b> check every chosen page at phone width before Saturday.</td></tr>
+<tr><td>Database integration and CRUD</td><td>26 tables; CRUD for courses, items, projects, phases, tasks, announcements, events, profile</td><td>Done.</td></tr>
+<tr><td>Form validation and error handling</td><td><code>course_save()</code>, <code>project_save()</code>, <code>profile_save()</code>, <code>invite_submit()</code>; 403 / 404 pages; error log</td><td>Done.</td></tr>
+<tr><td>Search, filtering, sorting</td><td><code>/search</code> (all words must match), calendar filter, ordered lists</td><td>Partly: on the seven chosen pages there is no filter or sort control the user can change. See the note below.</td></tr>
+<tr><td>Administrative dashboard</td><td><code>/manage</code> (owner and admin only)</td><td>Done.</td></tr>
+<tr><td>Basic security and input validation</td><td>Prepared statements, <code>e()</code>, CSRF, password hashing, rate limit, CSP and security headers, upload checks</td><td>Done.</td></tr>
+<tr><td>Testing and documentation</td><td>This guide, Phase 1 and Phase 2 reports, <code>docs/TECHNICAL.md</code>, test cases below</td><td>Run the test cases once and fill the result column.</td></tr></table>
+<div class="box"><b>About search, filtering and sorting.</b> The requirement says "where appropriate". The global search and the calendar filter exist, but a grader may expect a visible search box or filter on a list page (for example Courses or Members). Decide as a team: either add a small filter and sort to those pages (a separate branch, after backing up the project), or be ready to present the global search and calendar filter and explain why the other lists are short and fixed-order.</div>
+
+<h2>D2. Test cases to run once on the real application</h2>
+<p class="small">Use three accounts: an owner, an admin and a member. Put the date, the tester's name and Pass / Fail in the last two columns. Every <b>Fail</b> must be fixed or explained.</p>
+<table><tr><th style="width:11mm">ID</th><th>Page</th><th>Steps</th><th>Expected result</th><th style="width:15mm">Result</th></tr>
+<tr><td>T01</td><td>Login</td><td>Sign in with a correct email and password</td><td>Home page opens with the user's name</td><td></td></tr>
+<tr><td>T02</td><td>Login</td><td>Wrong password</td><td>"Wrong email or password."</td><td></td></tr>
+<tr><td>T03</td><td>Login</td><td>Unknown email</td><td>The same message as T02</td><td></td></tr>
+<tr><td>T04</td><td>Login</td><td>Six wrong passwords for one email</td><td>Message about too many tries, even with the right password</td><td></td></tr>
+<tr><td>T05</td><td>Login</td><td>Type <code>&lt;script&gt;alert(1)&lt;/script&gt;</code> in the email field</td><td>No alert; the text is shown escaped</td><td></td></tr>
+<tr><td>T06</td><td>Any</td><td>Open <code>/courses</code> while signed out</td><td>Redirected to the login page</td><td></td></tr>
+<tr><td>T07</td><td>Invite</td><td>Manager creates an invite; open the link; enter a short password (3 characters)</td><td>Error message about the password; no account</td><td></td></tr>
+<tr><td>T08</td><td>Invite</td><td>Enter name and a valid password</td><td>Account created, signed in, welcome message; the link no longer works</td><td></td></tr>
+<tr><td>T09</td><td>Home</td><td>Open Home as a member and as a manager</td><td>Manager sees add / Manage options; member does not</td><td></td></tr>
+<tr><td>T10</td><td>Courses</td><td>Manager: Add course with an empty name</td><td>Error in the popup; nothing saved</td><td></td></tr>
+<tr><td>T11</td><td>Courses</td><td>Manager: Add a valid course</td><td>Message "CODE added."; the course shows on Courses and Home</td><td></td></tr>
+<tr><td>T12</td><td>Courses</td><td>Manager: edit the course name</td><td>"Course saved." and the new name appears</td><td></td></tr>
+<tr><td>T13</td><td>Courses</td><td>Manager: archive then restore</td><td>Hidden from the list, then back</td><td></td></tr>
+<tr><td>T14</td><td>Courses</td><td>Member opens <code>/courses/new</code> directly</td><td>403 page</td><td></td></tr>
+<tr><td>T15</td><td>Course</td><td>Open a course; switch the four tabs</td><td>Each tab shows its own items</td><td></td></tr>
+<tr><td>T16</td><td>Course</td><td>Add a lecture with a title and a summary</td><td>It appears in Lectures</td><td></td></tr>
+<tr><td>T17</td><td>Course</td><td>Tick the lecture as studied</td><td>Progress changes to "1 of N studied"; another user's progress is unchanged</td><td></td></tr>
+<tr><td>T18</td><td>Course</td><td>Open <code>/course?id=99999</code></td><td>404 page</td><td></td></tr>
+<tr><td>T19</td><td>Course</td><td>Upload a PDF; then try a renamed <code>.php</code> file</td><td>PDF accepted; the other file refused with a message</td><td></td></tr>
+<tr><td>T20</td><td>Project</td><td>Manager: create a project with due date before start date</td><td>Error "The due date can't be before the start."</td><td></td></tr>
+<tr><td>T21</td><td>Project</td><td>Manager: create a valid project with team members</td><td>Project page opens with the success message</td><td></td></tr>
+<tr><td>T22</td><td>Project</td><td>Add a phase and two tasks assigned to different people</td><td>Tasks appear under the right people</td><td></td></tr>
+<tr><td>T23</td><td>Project</td><td>Assigned member ticks their task; another member tries to tick it</td><td>The assignee succeeds; the other cannot (no button / refused)</td><td></td></tr>
+<tr><td>T24</td><td>Project</td><td>Member opens <code>/projects/new</code></td><td>403 page</td><td></td></tr>
+<tr><td>T25</td><td>Members</td><td>Member opens Members</td><td>Sees the team, no invite form, no action buttons</td><td></td></tr>
+<tr><td>T26</td><td>Members</td><td>Manager: invite with an invalid email</td><td>Error message; no invite created</td><td></td></tr>
+<tr><td>T27</td><td>Members</td><td>Admin tries to remove someone</td><td>No button; a direct POST gives 403</td><td></td></tr>
+<tr><td>T28</td><td>Members</td><td>Owner changes a member to admin</td><td>Role changes and the message is shown</td><td></td></tr>
+<tr><td>T29</td><td>Profile</td><td>Save with an empty name</td><td>Error "Enter your name"; nothing saved</td><td></td></tr>
+<tr><td>T30</td><td>Profile</td><td>Change name and bio, choose an avatar</td><td>"Profile saved." and the new data shows on Members</td><td></td></tr>
+<tr><td>T31</td><td>Profile</td><td>Upload a non-image renamed to <code>.png</code></td><td>Refused: "doesn't look like a real .png picture"</td><td></td></tr>
+<tr><td>T32</td><td>Profile</td><td>Save a bio containing <code>&lt;b&gt;test&lt;/b&gt;</code></td><td>Shown as plain text, not bold</td><td></td></tr>
+<tr><td>T33</td><td>Manage</td><td>Member opens <code>/manage</code></td><td>403 page</td><td></td></tr>
+<tr><td>T34</td><td>Manage</td><td>Admin opens <code>/manage</code></td><td>Metrics, Needs you, This week, Team today are visible</td><td></td></tr>
+<tr><td>T35</td><td>Manage</td><td>Add a manager note, then delete it</td><td>Appears, then disappears</td><td></td></tr>
+<tr><td>T36</td><td>Security</td><td>Submit any form after removing its hidden <code>_csrf</code> field (browser dev tools)</td><td>403 "Your session expired…"; nothing saved</td><td></td></tr>
+<tr><td>T37</td><td>Responsive</td><td>Open every chosen page at 375 px width (browser device mode)</td><td>No horizontal scrolling; buttons are reachable; text is readable</td><td></td></tr>
+<tr><td>T38</td><td>Search</td><td>Search for a word from a lecture summary</td><td>The lecture appears with the word highlighted</td><td></td></tr></table>
+
+<!-- ===================== PART E ===================== -->
+<h1 class="pb" style="font-size:18pt">Part E. Plan to Saturday</h1>
+<table><tr><th style="width:30mm">When</th><th>What</th><th>Done when</th></tr>
+<tr><td>Today (Wed)</td><td>1. Make a <b>backup copy</b> of the Campus folder. 2. Start XAMPP and open the application; sign in with the three roles. 3. Assign page owners and reviewers (table at the start). 4. Everyone reads Part A. 5. Prepare the accounts for the discussion with a few real-looking courses, a project and tasks.</td><td>Every member can log in and click through all seven pages.</td></tr>
+<tr><td>Thursday</td><td>Owners read their page sheet and open the real files named in it. Run the test cases T01 to T38 (split between members) and write the results. Decide the search / filter question.</td><td>All tests have a result; every Fail has an owner.</td></tr>
+<tr><td>Friday</td><td>Each owner presents their page for 5 minutes using the golden rule (see, file, check, save). The reviewer asks Part C questions. Check the phone layout. Put names in the reports.</td><td>Every member answers questions about any page.</td></tr>
+<tr><td>Saturday</td><td>Start the application, log in with all three roles before the session, keep the PDFs open, and have the page sheets ready. Arrive early.</td><td>Live discussion.</td></tr></table>
+<h3>Deliverables checklist</h3>
+<ul>
+<li>Phase 1 PDF: use case diagram + two described use cases, initial ERD, one full sequence diagram.</li>
+<li>Phase 2 PDF: final ERD, class diagram, site map.</li>
+<li>The working project (zip of the folder without <code>.env</code> and <code>storage/uploads</code>) and the SQL/migrations.</li>
+<li>This guide as the project documentation.</li></ul>
+</body></html>

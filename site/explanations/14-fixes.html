@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 14: Fixes after review · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 14: Fixes after review</h1>
+    <p class="muted">We read the whole site looking for problems, fixed six, and added five tests. 55 tests pass.</p>
+
+    <h2>1. A forged value in the task form</h2>
+    <p>The "assigned to" list sends a person's id, like <code>5</code>. Someone can change it to <code>5abc</code>.
+      We checked it as the number 5 (it passed) but saved the text <code>5abc</code>, and the database refused it.
+      Now we turn it into the number first: <strong>what we check is exactly what we save.</strong></p>
+
+    <h2>2. Deadlines of paused projects</h2>
+    <p>Home and Manage listed deadlines of tasks even when their project was Done or On hold. The query now adds
+      <code>AND p.status = 'active'</code>. Your own task list still shows them, because they are still yours.</p>
+
+    <h2>3. Admins cannot demote each other</h2>
+    <p>Before, an admin could turn another admin into a member. Now only the owner can. We changed one function,
+      <code>can_change_role()</code>. The Members page asks the same function whether to show the button, so the
+      page and the server always agree.</p>
+
+    <h2>4. A stronger sign-in limit</h2>
+    <p>Before: 5 wrong passwords for <em>one email</em> from <em>one computer</em>. Someone could try one common password
+      on every email and never be stopped. Now there is a second limit: 20 wrong passwords from one computer, for any
+      emails, in 15 minutes. Old records are deleted after every wrong try, so the table stays small.</p>
+
+    <h2>5. A photo that is far too big</h2>
+    <p>When a file is bigger than PHP's limit (40 MB here), PHP throws away the <em>whole</em> form, including the
+      security token. The visitor saw "This form has expired", which was confusing. Now we notice an empty form that
+      still had a body and say "The photo must be 2 MB or smaller."</p>
+
+    <h2>6. Two people adding the same course code at the same moment</h2>
+    <p>We check for a duplicate code first, but two requests can pass that check together. The database's
+      <code>UNIQUE</code> rule still refuses the second one (error number 1062). We now catch exactly that error and
+      show the normal message. Any other database error is still a real error.</p>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>Why not block an email after too many wrong passwords from anywhere?</summary>
+      <p>Then anyone could lock a teammate out on purpose by typing wrong passwords for their email.</p></details>
+    <details><summary>Why check the course code if the database checks it anyway?</summary>
+      <p>Our check gives a friendly message in almost every case. The database rule is the safety net for the rare case
+        where two people press "Add" at the same moment.</p></details>
+    <details><summary>Is it safe to answer the too-big upload before checking the CSRF token?</summary>
+      <p>Yes. That answer changes nothing: it only shows a message and goes back to the form.</p></details>
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

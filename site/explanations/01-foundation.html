@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 1: Foundation · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 1: Foundation</h1>
+    <p class="muted">The skeleton of the site. There is only one page so far, but it passes through every part that later pages will use.</p>
+    <div class="callout callout-warn later"><strong>Changed later:</strong> Step 15 replaced <code>theme.css</code> with the Campus design system (<code>ds/tokens.css</code>, <code>ds/campus.css</code>, <code>app.css</code>), and Home became the real Home page (Step 8). The way a request travels is unchanged: see <a href="walk-00-request.html">the journey of one request</a>.</div>
+
+    <h2>What we have now</h2>
+    <ul>
+      <li>A home page that shows a small "environment check" table (PHP version, time zone, and so on).</li>
+      <li>A "Page not found" page for any address we don't have.</li>
+      <li>The dark theme with one red accent.</li>
+      <li>Basic safety: private files can't be opened from the browser, security headers, safe printing.</li>
+    </ul>
+    <p>We do <strong>not</strong> have yet: a database, users, sign-in, forms, or protection for forms (CSRF).</p>
+
+    <h2>The folders</h2>
+<pre><code>site/
+  .htaccess              sends every request into public/
+  .env                   private settings (database password). Never shared
+  .env.example           a copy without real secrets, to create .env from
+  config/app.php         site name and time zone
+  app/
+    bootstrap.php        runs first on every request
+    controllers/home.php collects the data for the home page
+    views/               the HTML: layout.php, home.php, 404.php
+  public/                the only folder the browser can reach
+    index.php            the router
+    .htaccess
+    assets/theme.css     colors and styles
+  storage/logs/          error messages are written here
+  docs/steps/            short technical notes
+  explanations/          these pages</code></pre>
+
+    <h2>What happens when you open the home page</h2>
+    <ol class="flow">
+      <li>The browser asks Apache for <code>/campus-web/site/</code>.</li>
+      <li><code>site/.htaccess</code> passes the request into <code>public/</code>.</li>
+      <li><code>public/.htaccess</code> asks: is this a real file, like the CSS? If yes, send it. If no, run <code>index.php</code>.</li>
+      <li><code>index.php</code> loads <code>bootstrap.php</code> and the controllers.</li>
+      <li>It looks up <code>GET /</code> in the route table and runs <code>home_page()</code>.</li>
+      <li><code>home_page()</code> collects data and calls <code>view('home', ...)</code>.</li>
+      <li><code>view()</code> builds the page's HTML, puts it inside <code>layout.php</code> and sends it to the browser.</li>
+    </ol>
+
+    <h2>The files, one by one</h2>
+
+    <h3>1. The two .htaccess files</h3>
+    <p>Instructions for Apache. The first one hides everything outside <code>public/</code>:</p>
+<pre><code>RewriteRule ^$ public/ [L]
+RewriteRule (.*) public/$1 [L]</code></pre>
+    <p>So <code>/campus-web/site/.env</code> is looked for inside <code>public/</code>, where it doesn't exist. Result: "Page not found", and our password stays private.</p>
+
+    <h3>2. public/index.php, the router</h3>
+    <p>Also called the <em>front controller</em>, because every page request enters here.</p>
+<pre><code>$routes = [
+    'GET /' =&gt; 'home_page',
+];
+$handler = $routes[$_SERVER['REQUEST_METHOD'] . ' ' . $path] ?? 'not_found';
+$handler();</code></pre>
+    <ul>
+      <li>The left side is the request: method (<code>GET</code> = show me, <code>POST</code> = here is data) and path.</li>
+      <li>The right side is the name of the function to run.</li>
+      <li><code>??</code> means "if there is no such route, use <code>not_found</code> instead".</li>
+      <li><code>$handler()</code> runs the function whose name is in the variable.</li>
+    </ul>
+
+    <h3>3. app/bootstrap.php, the preparation</h3>
+    <p>Runs before any page. It does five jobs:</p>
+    <table class="table">
+      <tr><th>Settings</th><td>Reads <code>.env</code> and <code>config/app.php</code>. You get values with <code>env_value('DB_HOST')</code> and <code>config('name')</code>.</td></tr>
+      <tr><th>Errors</th><td>With <code>APP_DEBUG = true</code> errors show on screen. With <code>false</code> they are hidden. In both cases they are saved in <code>storage/logs/</code>.</td></tr>
+      <tr><th>BASE</th><td>The folder the site lives in (<code>/campus-web/site</code>), so links still work if we move it.</td></tr>
+      <tr><th>Security and session</th><td>Sends security headers and starts the <em>session</em>, which is how PHP remembers a visitor between pages. We will use it for sign-in.</td></tr>
+      <tr><th>Helpers</th><td>Small functions every page uses (below).</td></tr>
+    </table>
+
+    <h3>4. The helper functions</h3>
+    <table class="table">
+      <tr><th><code>e($value)</code></th><td>Makes text safe to print.</td></tr>
+      <tr><th><code>url('/courses')</code></th><td>Gives <code>/campus-web/site/courses</code>.</td></tr>
+      <tr><th><code>redirect('/')</code></th><td>Sends the visitor to another page and stops.</td></tr>
+      <tr><th><code>render('home', $data)</code></th><td>Runs a view file and returns its HTML as text.</td></tr>
+      <tr><th><code>view('home', $data)</code></th><td>Renders a view, puts it inside the layout, and prints it.</td></tr>
+      <tr><th><code>not_found()</code></th><td>Shows the 404 page and stops.</td></tr>
+    </table>
+    <p><strong>Why <code>e()</code> matters.</strong> Suppose someone types this as their name:</p>
+<pre><code>&lt;script&gt;stealSomething()&lt;/script&gt;</code></pre>
+    <p>Printed directly, the browser would <em>run</em> it. This attack is called XSS. <code>e()</code> turns <code>&lt;</code> into <code>&amp;lt;</code>, so the browser only <em>shows</em> it as text.</p>
+
+    <h3>5. app/controllers/home.php</h3>
+    <p>A <em>controller</em> is a function that collects what a page needs. It contains no HTML.</p>
+<pre><code>function home_page(): void
+{
+    view('home', [
+        'title'  =&gt; 'Home',
+        'checks' =&gt; [ 'PHP version' =&gt; PHP_VERSION, /* ... */ ],
+    ]);
+}</code></pre>
+
+    <h3>6. The views</h3>
+    <p>A <em>view</em> is the HTML. The array keys from the controller become variables, so <code>'checks'</code> becomes <code>$checks</code>:</p>
+<pre><code>&lt;?php foreach ($checks as $label =&gt; $value): ?&gt;
+  &lt;tr&gt;&lt;th&gt;&lt;?= e($label) ?&gt;&lt;/th&gt;&lt;td&gt;&lt;?= e($value) ?&gt;&lt;/td&gt;&lt;/tr&gt;
+&lt;?php endforeach; ?&gt;</code></pre>
+    <p><code>layout.php</code> is the frame around every page (header, CSS link, footer). The page's own HTML is placed where it says <code>$content</code>.</p>
+
+    <h3>7. public/assets/theme.css</h3>
+    <p>All colors are variables at the top, such as <code>--accent: #B3141B;</code>. Styles use <code>var(--accent)</code>, so changing a color in one line changes the whole site.</p>
+
+    <h2>The rule for adding a page</h2>
+    <ol class="flow">
+      <li>Write a function in <code>app/controllers/</code> that calls <code>view()</code>.</li>
+      <li>Add one line to the route table in <code>public/index.php</code>.</li>
+      <li>Create the view file in <code>app/views/</code>.</li>
+    </ol>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>Why no framework?</summary><p>The goal is to understand how a web application works. A framework would do the routing, templates and security for us, out of sight.</p></details>
+    <details><summary>Is this MVC?</summary><p>Partly. We have controllers and views. There are no model classes; the code is procedural, and database queries come in the next step.</p></details>
+    <details><summary>Why does everything go through index.php?</summary><p>Settings, security and the session are then set up in one place, and no page can forget them.</p></details>
+    <details><summary>What stops someone from reading the database password?</summary><p>The <code>.htaccess</code> rules: the browser can only reach files inside <code>public/</code>.</p></details>
+    <details><summary>What is the difference between render() and view()?</summary><p><code>render()</code> returns HTML as text. <code>view()</code> uses it twice (the page, then the layout) and prints the result.</p></details>
+
+    <h2>Try it yourself</h2>
+    <ul>
+      <li>Open <code>http://localhost/campus-web/site/</code>: you see "Foundation works".</li>
+      <li>Open <code>http://localhost/campus-web/site/anything</code>: you see "Page not found".</li>
+      <li>Change <code>'name'</code> in <code>config/app.php</code> and refresh: the header and tab title change. Then change it back.</li>
+    </ul>
+
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

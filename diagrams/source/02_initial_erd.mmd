@@ -1,0 +1,69 @@
+erDiagram
+    workspaces ||--o{ workspace_members : "has"
+    users ||--o{ workspace_members : "joins"
+    workspaces ||--o{ courses : "has"
+    courses ||--o{ course_items : "has"
+    workspaces ||--o{ projects : "has"
+    projects ||--o{ tasks : "has"
+    users |o--o{ tasks : "assignee"
+    workspaces {
+        int id PK
+        varchar name
+    }
+    courses {
+        int id PK
+        int workspace_id FK
+        varchar code
+        varchar name
+        varchar instructor
+        int created_by FK
+    }
+    course_items {
+        int id PK
+        int workspace_id FK
+        int course_id FK
+        enum type
+        varchar title
+        text body
+        datetime due_at
+        int created_by FK
+    }
+    workspace_members {
+        int workspace_id PK
+        int user_id PK
+        enum role
+        datetime joined_at
+    }
+    projects {
+        int id PK
+        int workspace_id FK
+        varchar name
+        text description
+        enum status
+        date starts_on
+        date due_on
+        int created_by FK
+        datetime archived_at
+    }
+    users {
+        int id PK
+        varchar name
+        varchar email UK
+        varchar password_hash
+        varchar avatar
+        varchar bio
+        datetime last_seen_at
+    }
+    tasks {
+        int id PK
+        int workspace_id FK
+        int project_id FK
+        int phase_id FK
+        varchar title
+        text description
+        enum status
+        enum priority
+        int assignee_id FK
+        datetime due_at
+        int created_by FK
+    }

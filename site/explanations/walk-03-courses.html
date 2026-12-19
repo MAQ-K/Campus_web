@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walkthrough: Courses, a course, its items and files · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Walkthrough: Courses, a course, its items and files</h1>
+    <p class="muted">Full CRUD on two related tables, validation, a filter, and file uploads. Files: controllers/courses.php, controllers/items.php, app/uploads.php, views/courses.php, course.php, item_edit.php, item_fields.php.</p>
+
+    <figure class="shot"><img src="img/courses.jpg" alt="The Courses page" loading="lazy"><figcaption>Courses: one card per course. Managers see the "Add a course" box.</figcaption></figure>
+    <figure class="shot"><img src="img/course.jpg" alt="A course page" loading="lazy"><figcaption>A course: the band, the type tabs (the filter), the items with their files.</figcaption></figure>
+    <h2>The routes</h2>
+    <table class="table routes"><tr><th>Method</th><th>Address</th><th>Function that runs</th></tr><tr><td><code>GET</code></td><td><code>/courses</code></td><td><code>courses_page()</code></td></tr><tr><td><code>POST</code></td><td><code>/courses</code></td><td><code>course_create()</code></td></tr><tr><td><code>GET</code></td><td><code>/course/edit</code></td><td><code>course_edit_page()</code></td></tr><tr><td><code>POST</code></td><td><code>/course/update</code></td><td><code>course_update()</code></td></tr><tr><td><code>POST</code></td><td><code>/course/delete</code></td><td><code>course_delete()</code></td></tr></table>
+    <table class="table routes"><tr><th>Method</th><th>Address</th><th>Function that runs</th></tr><tr><td><code>GET</code></td><td><code>/course</code></td><td><code>course_page()</code></td></tr><tr><td><code>POST</code></td><td><code>/item</code></td><td><code>item_create()</code></td></tr><tr><td><code>GET</code></td><td><code>/item/edit</code></td><td><code>item_edit_page()</code></td></tr><tr><td><code>POST</code></td><td><code>/item/update</code></td><td><code>item_update()</code></td></tr><tr><td><code>POST</code></td><td><code>/item/delete</code></td><td><code>item_delete()</code></td></tr><tr><td><code>GET</code></td><td><code>/item/file</code></td><td><code>item_file_download()</code></td></tr><tr><td><code>POST</code></td><td><code>/item/file/delete</code></td><td><code>item_file_delete()</code></td></tr></table>
+    <h2>Who may do what</h2>
+    <table class="table"><tr><th>See courses and items</th><td>Everyone in the team</td></tr><tr><th>Add / edit / delete a course</th><td>Owner and admins (<code>require_role('owner', 'admin')</code>)</td></tr><tr><th>Add and edit an item</th><td>Everyone in the team</td></tr><tr><th>Delete an item or one of its files</th><td>Whoever added it, or a manager (<code>can_delete_item()</code>)</td></tr></table>
+    <h2>Tables</h2>
+    <p><code>courses</code> 1 &rarr; many <code>course_items</code> 1 &rarr; many <code>item_files</code>. Each child holds the
+      foreign key of its parent with <code>ON DELETE CASCADE</code>. <code>UNIQUE (workspace_id, code)</code> on courses:
+      one team cannot have two "CS301".</p>
+    <figure class="code"><figcaption>database/migrations/006_create_courses.sql</figcaption><pre><code>-- A course belongs to one workspace.
+CREATE TABLE courses (
+    id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    workspace_id INT UNSIGNED NOT NULL,
+    code         VARCHAR(20) NOT NULL,
+    name         VARCHAR(150) NOT NULL,
+    instructor   VARCHAR(100) NOT NULL DEFAULT &#x27;&#x27;,
+    created_by   INT UNSIGNED NULL,
+    UNIQUE (workspace_id, code),                    -- one team cannot have the same code twice
+    FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+    FOREIGN KEY (created_by)   REFERENCES users(id)      ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+</code></pre></figure>
+
+    <h2>C = Create: adding a course</h2>
+    <figure class="code"><figcaption>app/controllers/courses.php · course_input()</figcaption><pre><code>// Reads the course form. Returns [the values, an error message or null].
+function course_input(array $me, int $ignoreId = 0): array
+{
+    $course = [&#x27;code&#x27; =&gt; trim(post(&#x27;code&#x27;)), &#x27;name&#x27; =&gt; trim(post(&#x27;name&#x27;)), &#x27;instructor&#x27; =&gt; trim(post(&#x27;instructor&#x27;))];
+
+    $error = null;
+    if ($course[&#x27;code&#x27;] === &#x27;&#x27; || mb_strlen($course[&#x27;code&#x27;]) &gt; 20) {
+        $error = &#x27;Enter a course code (up to 20 characters).&#x27;;
+    } elseif ($course[&#x27;name&#x27;] === &#x27;&#x27; || mb_strlen($course[&#x27;name&#x27;]) &gt; 150) {
+        $error = &#x27;Enter a course name (up to 150 characters).&#x27;;
+    } elseif (mb_strlen($course[&#x27;instructor&#x27;]) &gt; 100) {
+        $error = &#x27;The instructor name can be up to 100 characters.&#x27;;
+    } else {
+        $query = db()-&gt;prepare(&#x27;SELECT 1 FROM courses WHERE workspace_id = ? AND code = ? AND id &lt;&gt; ?&#x27;);
+        $query-&gt;execute([$me[&#x27;workspace_id&#x27;], $course[&#x27;code&#x27;], $ignoreId]);
+        if ($query-&gt;fetch()) {
+            $error = &#x27;There is already a course with this code.&#x27;;
+        }
+    }
+    return [$course, $error];
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/courses.php · course_create()</figcaption><pre><code>function course_create(): void
+{
+    verify_csrf();
+    $me = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);
+    [$course, $error] = course_input($me);
+
+    if ($error) {
+        show_courses($me, $course, $error);
+        return;
+    }
+
+    // We checked the code above, but two people could add the same code at the same moment.
+    // The database&#x27;s UNIQUE rule then refuses the second one (error 1062): show it as a normal form error.
+    try {
+        db()-&gt;prepare(&#x27;INSERT INTO courses (workspace_id, code, name, instructor, created_by) VALUES (?, ?, ?, ?, ?)&#x27;)
+            -&gt;execute([$me[&#x27;workspace_id&#x27;], $course[&#x27;code&#x27;], $course[&#x27;name&#x27;], $course[&#x27;instructor&#x27;], $me[&#x27;id&#x27;]]);
+    } catch (PDOException $exception) {
+        if (($exception-&gt;errorInfo[1] ?? 0) !== 1062) {
+            throw $exception;                              // any other problem is a real error
+        }
+        show_courses($me, $course, &#x27;There is already a course with this code.&#x27;);
+        return;
+    }
+
+    flash(&#x27;Course added.&#x27;);
+    redirect(&#x27;/courses&#x27;);
+}</code></pre></figure>
+    <ol class="flow"><li>CSRF, then role (a member gets 403).</li><li><code>course_input()</code> trims the values and checks them: code 1-20 characters, name 1-150, instructor up to 100, and no other course with this code. Returns the values AND the first error.</li><li>Error &rarr; <code>show_courses()</code> draws the page again, the add box open, with what was typed and the message. Nothing saved.</li><li>OK &rarr; INSERT with <code>?</code> placeholders.</li><li>If two managers add the same code at the same moment, both pass our check, but the database UNIQUE rule refuses the second (error 1062); we catch exactly that error and show the same friendly message.</li><li>Flash "Course added." and redirect.</li></ol>
+    <h2>R = Read: the list and one course</h2>
+    <figure class="code"><figcaption>app/controllers/courses.php · course_list()</figcaption><pre><code>// Every course of a workspace, with its number of items and its nearest deadline that has not passed.
+// Used by the Courses page and by Home (both show the same cards).
+function course_list(int $workspaceId): array
+{
+    $query = db()-&gt;prepare(
+        &#x27;SELECT c.id, c.code, c.name, c.instructor,
+                COUNT(i.id) AS items,
+                MIN(CASE WHEN i.due_at &gt;= ? THEN i.due_at END) AS next_due
+         FROM courses c
+         LEFT JOIN course_items i ON i.course_id = c.id
+         WHERE c.workspace_id = ?
+         GROUP BY c.id
+         ORDER BY c.code&#x27;
+    );
+    $query-&gt;execute([date(&#x27;Y-m-d H:i:s&#x27;), $workspaceId]);
+    return $query-&gt;fetchAll();
+}</code></pre></figure>
+    <p><code>LEFT JOIN</code> keeps courses that have no items yet (a normal JOIN would hide them). <code>MIN(CASE WHEN due_at &gt;= now ...)</code> finds the nearest deadline that has not passed.</p>
+    <p><strong>The filter:</strong> <code>/course?id=2&amp;type=lecture</code>. In <code>show_course()</code> (see <a href="walk-00-request.html">the request page</a>) the type is accepted only if it is one of our four words, and then <code>AND type = ?</code> is added. The tabs are plain links, so the filter works without JavaScript.</p>
+    <figure class="code"><figcaption>app/controllers/items.php · item_files()</figcaption><pre><code>// The files of several items at once: [item id =&gt; [file, file...]]. One query for the whole page.
+function item_files(array $me, array $itemIds): array
+{
+    if (!$itemIds) {
+        return [];
+    }
+    $marks = implode(&#x27;,&#x27;, array_fill(0, count($itemIds), &#x27;?&#x27;));          // &quot;?,?,?&quot; — one ? per id
+    $query = db()-&gt;prepare(&quot;SELECT * FROM item_files WHERE workspace_id = ? AND item_id IN ($marks) ORDER BY id&quot;);
+    $query-&gt;execute(array_merge([$me[&#x27;workspace_id&#x27;]], array_map(&#x27;intval&#x27;, $itemIds)));
+    $files = [];
+    foreach ($query-&gt;fetchAll() as $file) {
+        $files[$file[&#x27;item_id&#x27;]][] = $file;
+    }
+    return $files;
+}</code></pre></figure>
+    <p>All the files of all the items on the page in <strong>one</strong> query: <code>IN (?,?,?)</code> with one <code>?</code> per item id. The ids are numbers (<code>intval</code>) and still go through placeholders.</p>
+
+    <h2>U = Update: editing an item (and adding files)</h2>
+    <figure class="code"><figcaption>app/controllers/items.php · item_input()</figcaption><pre><code>// Reads the item form. Returns [the values, an error message or null].
+// The files picked in the form are checked here too, so a bad file stops the whole save.
+function item_input(): array
+{
+    $item = [
+        &#x27;type&#x27;   =&gt; post(&#x27;type&#x27;),
+        &#x27;title&#x27;  =&gt; trim(post(&#x27;title&#x27;)),
+        &#x27;body&#x27;   =&gt; trim(str_replace(&quot;\r\n&quot;, &quot;\n&quot;, post(&#x27;body&#x27;))),
+        &#x27;due_at&#x27; =&gt; post(&#x27;due_at&#x27;),                       // from the date field: 2026-12-31T23:59
+    ];
+
+    $error = null;
+    if (!in_array($item[&#x27;type&#x27;], item_types(), true)) {
+        $error = &#x27;Choose a type.&#x27;;
+    } elseif ($item[&#x27;title&#x27;] === &#x27;&#x27; || mb_strlen($item[&#x27;title&#x27;]) &gt; 200) {
+        $error = &#x27;Enter a title (up to 200 characters).&#x27;;
+    } elseif (mb_strlen($item[&#x27;body&#x27;]) &gt; 5000) {
+        $error = &#x27;The notes can be up to 5000 characters.&#x27;;
+    } elseif ($item[&#x27;due_at&#x27;] !== &#x27;&#x27; &amp;&amp; !valid_date($item[&#x27;due_at&#x27;], &#x27;Y-m-d\TH:i&#x27;)) {
+        $error = &#x27;Enter a real date and time.&#x27;;
+    } else {
+        $error = files_problem(picked_files());           // null when there are no files, or all are fine
+    }
+    return [$item, $error];
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/items.php · item_update()</figcaption><pre><code>// POST /item/update?id=N (the id is in the address for the same reason as above). New files are added
+// to the ones the item already has.
+function item_update(): void
+{
+    $me   = require_login();
+    $item = find_item($me, (int) ($_GET[&#x27;id&#x27;] ?? 0));
+    if (upload_too_big()) {
+        flash(&#x27;Those files are too big together. Each file can be up to &#x27; . file_size(FILE_MAX) . &#x27;.&#x27;, &#x27;error&#x27;);
+        redirect(&#x27;/item/edit?id=&#x27; . $item[&#x27;id&#x27;]);
+    }
+    verify_csrf();
+    [$new, $error] = item_input();
+
+    if ($error) {
+        show_item_edit($me, $item, $new, $error);
+        return;
+    }
+
+    db()-&gt;prepare(&#x27;UPDATE course_items SET type = ?, title = ?, body = ?, due_at = ? WHERE id = ? AND workspace_id = ?&#x27;)
+        -&gt;execute([$new[&#x27;type&#x27;], $new[&#x27;title&#x27;], $new[&#x27;body&#x27;], due_for_database($new[&#x27;due_at&#x27;]),
+                   $item[&#x27;id&#x27;], $me[&#x27;workspace_id&#x27;]]);
+    save_item_files($me, (int) $item[&#x27;id&#x27;]);
+
+    flash(&#x27;Item saved.&#x27;);
+    redirect(&#x27;/course?id=&#x27; . $item[&#x27;course_id&#x27;]);
+}</code></pre></figure>
+    <p>The type must be one of our four words, the title 1-200, notes up to 5000, the date a real date (<code>valid_date()</code>
+      refuses "31 February"), and every picked file must pass the upload rules. The <code>UPDATE</code> also has
+      <code>AND workspace_id = ?</code>: even a forged id cannot touch another team's row.</p>
+    <figure class="code"><figcaption>app/bootstrap.php · valid_date()</figcaption><pre><code>// A date is good only if reading it and writing it again gives the same text (&quot;31 February&quot; fails).
+function valid_date(string $value, string $format): bool
+{
+    $date = DateTime::createFromFormat($format, $value);
+    return $date !== false &amp;&amp; $date-&gt;format($format) === $value;
+}</code></pre></figure>
+
+    <h2>D = Delete: an item, then the whole course</h2>
+    <figure class="code"><figcaption>app/controllers/items.php · item_delete()</figcaption><pre><code>function item_delete(): void
+{
+    verify_csrf();
+    $me   = require_login();
+    $item = find_item($me, (int) post(&#x27;id&#x27;));
+
+    if (!can_delete_item($me, $item)) {
+        forbidden();
+    }
+
+    delete_stored_files(&#x27;SELECT file_name FROM item_files WHERE item_id = ?&#x27;, [$item[&#x27;id&#x27;]]);   // the disk first
+    db()-&gt;prepare(&#x27;DELETE FROM course_items WHERE id = ? AND workspace_id = ?&#x27;)                  // rows: CASCADE
+        -&gt;execute([$item[&#x27;id&#x27;], $me[&#x27;workspace_id&#x27;]]);
+
+    flash(&#x27;Item deleted.&#x27;);
+    redirect(&#x27;/course?id=&#x27; . $item[&#x27;course_id&#x27;]);
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/courses.php · course_delete()</figcaption><pre><code>function course_delete(): void
+{
+    verify_csrf();
+    $me     = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);
+    $course = find_course($me, (int) post(&#x27;id&#x27;));
+
+    // The files of its items are on the disk, so they go first. Then the database also deletes
+    // its items and their file rows (ON DELETE CASCADE).
+    delete_stored_files(&#x27;SELECT f.file_name FROM item_files f JOIN course_items i ON i.id = f.item_id WHERE i.course_id = ?&#x27;,
+                        [$course[&#x27;id&#x27;]]);
+    db()-&gt;prepare(&#x27;DELETE FROM courses WHERE id = ? AND workspace_id = ?&#x27;)
+        -&gt;execute([$course[&#x27;id&#x27;], $me[&#x27;workspace_id&#x27;]]);
+
+    flash(&#x27;Course deleted.&#x27;);
+    redirect(&#x27;/courses&#x27;);
+}</code></pre></figure>
+    <p>The database deletes child <em>rows</em> by itself (CASCADE), but it cannot delete <em>files on the disk</em>. So we first
+      delete the stored files (<code>delete_stored_files()</code>), then the row. The Delete button has
+      <code>data-confirm="..."</code>: <code>app.js</code> asks "are you sure?" first.</p>
+
+    <h2>Files on an item</h2>
+    <figure class="code"><figcaption>app/controllers/items.php · save_item_files()</figcaption><pre><code>// Stores the files picked in the form and links them to the item. Returns how many were saved.
+function save_item_files(array $me, int $itemId): int
+{
+    $saved = 0;
+    foreach (picked_files() as $file) {
+        if ($stored = store_file($file)) {
+            db()-&gt;prepare(&#x27;INSERT INTO item_files (workspace_id, item_id, title, file_name, size_bytes, created_by) VALUES (?, ?, ?, ?, ?, ?)&#x27;)
+                -&gt;execute([$me[&#x27;workspace_id&#x27;], $itemId, mb_substr($file[&#x27;name&#x27;], 0, 255), $stored, $file[&#x27;size&#x27;], $me[&#x27;id&#x27;]]);
+            $saved++;
+        }
+    }
+    return $saved;
+}</code></pre></figure>
+    <p>The full rules (allowed types, 20 MB, random names, storage outside <code>public/</code>, the sandbox) are explained in the
+      <a href="walk-06-files.html">files walkthrough</a>. Opening a file is <code>GET /item/file?id=N</code>:</p>
+    <figure class="code"><figcaption>app/controllers/items.php · item_file_download()</figcaption><pre><code>// GET /item/file?id=N opens (PDF, picture, web page, text) or downloads (Word, PowerPoint, zip) the file.
+function item_file_download(): void
+{
+    $me   = require_login();
+    $file = find_item_file($me, (int) ($_GET[&#x27;id&#x27;] ?? 0));
+    send_file($file[&#x27;file_name&#x27;], $file[&#x27;title&#x27;]);
+}</code></pre></figure>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>Where is CRUD?</summary><p>Courses: create (course_create), read (courses_page, course_page), update (course_update), delete (course_delete). The same for items and their files.</p></details><details><summary>Why check the course code in PHP if the database has UNIQUE?</summary><p>PHP gives a friendly message in almost every case; the database rule is the safety net for two clicks at the same moment.</p></details><details><summary>Why GET for the filter but POST for delete?</summary><p>GET only reads and can be bookmarked; POST changes data and carries the CSRF token.</p></details><details><summary>What if a member forges a POST to /course/delete?</summary><p><code>require_role('owner', 'admin')</code> answers 403. Nothing changes.</p></details><details><summary>What if someone changes the item id in the edit address to another team's item?</summary><p><code>find_item()</code> searches only in your workspace: 404.</p></details><details><summary>Why may every member edit any item, but delete only their own?</summary><p>Editing helps the team keep notes correct; deleting loses work, so it is limited to the author or a manager (the same rule as the original Campus).</p></details><details><summary>What does <code>ORDER BY due_at IS NULL, due_at</code> do?</summary><p>Items with a deadline come first (IS NULL is 0 for them), sorted by date; items with no deadline go last.</p></details>
+
+    <nav class="pager"><a href="walk-02-home.html">&larr; Walkthrough: Home</a><a href="index.html">All pages</a><a href="walk-04-projects.html">Walkthrough: Projects and the Project page &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

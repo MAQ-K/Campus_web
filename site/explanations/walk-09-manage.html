@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walkthrough: the Manager dashboard · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Walkthrough: the Manager dashboard</h1>
+    <p class="muted">The admin dashboard: owner and admins only. Files: controllers/manage.php, views/manage.php, migrations 010 and 011.</p>
+
+    <figure class="shot"><img src="img/manage.jpg" alt="Manager dashboard" loading="lazy"><figcaption>Manage, as Sara (admin).</figcaption></figure>
+    <figure class="shot"><img src="img/manage_403.jpg" alt="Manage as a member" loading="lazy"><figcaption>The same address as Omar (member): the 403 page. No data was read.</figcaption></figure>
+    <h2>The routes</h2>
+    <table class="table routes"><tr><th>Method</th><th>Address</th><th>Function that runs</th></tr><tr><td><code>GET</code></td><td><code>/manage</code></td><td><code>manage_page()</code></td></tr><tr><td><code>POST</code></td><td><code>/manage/note</code></td><td><code>note_create()</code></td></tr><tr><td><code>POST</code></td><td><code>/manage/note/delete</code></td><td><code>note_delete()</code></td></tr></table>
+    <h2>The controller</h2>
+    <figure class="code"><figcaption>app/controllers/manage.php · manage_page()</figcaption><pre><code>function manage_page(): void
+{
+    $me = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);            // anyone else gets the 403 page
+    $ws = (int) $me[&#x27;workspace_id&#x27;];
+
+    $week    = upcoming($ws, 7);
+    $overdue = array_filter($week, fn ($d) =&gt; is_past($d[&#x27;due_at&#x27;]));
+    $dueSoon = array_filter($week, fn ($d) =&gt; !is_past($d[&#x27;due_at&#x27;]));
+
+    $query = db()-&gt;prepare(
+        &quot;SELECT t.title, p.id AS project_id, p.name AS project
+         FROM tasks t JOIN projects p ON p.id = t.project_id
+         WHERE t.workspace_id = ? AND t.status = &#x27;todo&#x27; AND t.assignee_id IS NULL AND p.archived_at IS NULL
+         ORDER BY p.name, t.id&quot;
+    );
+    $query-&gt;execute([$ws]);
+    $unassigned = $query-&gt;fetchAll();
+
+    $query = db()-&gt;prepare(
+        &#x27;SELECT c.id, c.code, c.name FROM courses c
+         LEFT JOIN course_items i ON i.course_id = c.id
+         WHERE c.workspace_id = ? AND i.id IS NULL
+         ORDER BY c.code&#x27;
+    );
+    $query-&gt;execute([$ws]);
+    $emptyCourses = $query-&gt;fetchAll();
+
+    // Each member with their task counts.
+    $query = db()-&gt;prepare(
+        &quot;SELECT u.id, u.name, u.avatar, u.last_seen_at, m.role,
+                COALESCE(SUM(t.status = &#x27;todo&#x27;), 0) AS open_tasks,
+                COALESCE(SUM(t.status = &#x27;done&#x27;), 0) AS done_tasks
+         FROM workspace_members m
+         JOIN users u ON u.id = m.user_id
+         LEFT JOIN tasks t ON t.assignee_id = u.id AND t.workspace_id = m.workspace_id
+         WHERE m.workspace_id = ?
+         GROUP BY u.id, m.role
+         ORDER BY u.name&quot;
+    );
+    $query-&gt;execute([$ws]);
+    $team = $query-&gt;fetchAll();
+
+    $today       = date(&#x27;Y-m-d&#x27;);
+    $activeToday = count(array_filter($team, fn ($m) =&gt; str_starts_with((string) $m[&#x27;last_seen_at&#x27;], $today)));
+
+    $query = db()-&gt;prepare(
+        &#x27;SELECT n.id, n.body, n.created_at, u.name AS author
+         FROM manager_notes n LEFT JOIN users u ON u.id = n.created_by
+         WHERE n.workspace_id = ? ORDER BY n.id DESC&#x27;
+    );
+    $query-&gt;execute([$ws]);
+
+    view(&#x27;manage&#x27;, [&#x27;title&#x27; =&gt; &#x27;Manage&#x27;, &#x27;me&#x27; =&gt; $me, &#x27;overdue&#x27; =&gt; $overdue, &#x27;dueSoon&#x27; =&gt; $dueSoon,
+                    &#x27;activeToday&#x27; =&gt; $activeToday, &#x27;unassigned&#x27; =&gt; $unassigned, &#x27;emptyCourses&#x27; =&gt; $emptyCourses,
+                    &#x27;team&#x27; =&gt; $team, &#x27;notes&#x27; =&gt; $query-&gt;fetchAll()]);
+}</code></pre></figure>
+    <table class="table"><tr><th>Part of the page</th><th>Where it comes from</th></tr><tr><td>Overdue / due this week</td><td><code>upcoming($ws, 7)</code> (home.php) split into past and future with <code>array_filter()</code> and <code>is_past()</code>.</td></tr><tr><td>Active today</td><td>Members whose <code>last_seen_at</code> starts with today's date.</td></tr><tr><td>Tasks with nobody</td><td>Open tasks with <code>assignee_id IS NULL</code> in projects that are not archived.</td></tr><tr><td>Courses with no items</td><td><code>LEFT JOIN course_items ... WHERE i.id IS NULL</code>: the courses where the item side is empty.</td></tr><tr><td>Team table</td><td>One row per member with <code>SUM(t.status = 'todo')</code> and <code>SUM(t.status = 'done')</code>, grouped by person.</td></tr><tr><td>Manager notes</td><td><code>manager_notes</code>, newest first. Members can never read them (the whole page needs the role).</td></tr></table>
+    <h2>Last seen</h2>
+    <figure class="code"><figcaption>app/auth.php, inside current_user()</figcaption><pre><code>            // Note when they were last here, at most once every 5 minutes.
+            if ($user) {
+                db()-&gt;prepare(&#x27;UPDATE users SET last_seen_at = ? WHERE id = ? AND (last_seen_at IS NULL OR last_seen_at &lt; ?)&#x27;)
+                    -&gt;execute([date(&#x27;Y-m-d H:i:s&#x27;), $user[&#x27;id&#x27;], date(&#x27;Y-m-d H:i:s&#x27;, time() - 300)]);</code></pre></figure>
+    <p>Updated on any page view, but only if the old value is more than 5 minutes old: no database write on every click.</p>
+    <h2>Notes</h2>
+    <figure class="code"><figcaption>app/controllers/manage.php · note_create()</figcaption><pre><code>function note_create(): void
+{
+    verify_csrf();
+    $me   = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);
+    $body = trim(str_replace(&quot;\r\n&quot;, &quot;\n&quot;, post(&#x27;body&#x27;)));
+
+    if ($body === &#x27;&#x27; || mb_strlen($body) &gt; 500) {
+        flash(&#x27;Write a note of up to 500 characters.&#x27;, &#x27;error&#x27;);
+        redirect(&#x27;/manage&#x27;);
+    }
+
+    db()-&gt;prepare(&#x27;INSERT INTO manager_notes (workspace_id, body, created_by, created_at) VALUES (?, ?, ?, ?)&#x27;)
+        -&gt;execute([$me[&#x27;workspace_id&#x27;], $body, $me[&#x27;id&#x27;], date(&#x27;Y-m-d H:i:s&#x27;)]);
+
+    flash(&#x27;Note added.&#x27;);
+    redirect(&#x27;/manage&#x27;);
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/manage.php · note_delete()</figcaption><pre><code>function note_delete(): void
+{
+    verify_csrf();
+    $me = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);
+
+    db()-&gt;prepare(&#x27;DELETE FROM manager_notes WHERE id = ? AND workspace_id = ?&#x27;)
+        -&gt;execute([(int) post(&#x27;id&#x27;), $me[&#x27;workspace_id&#x27;]]);
+
+    flash(&#x27;Note deleted.&#x27;);
+    redirect(&#x27;/manage&#x27;);
+}</code></pre></figure>
+    <h2>Questions you might be asked</h2>
+    <details><summary>Why is this an "administrative dashboard"?</summary><p>It is restricted by role, gives the managers an overview of the team's work (numbers, problems, activity) and links to the actions.</p></details><details><summary>Is hiding the Manage tab enough?</summary><p>No. The tab is hidden for members for comfort; the protection is <code>require_role()</code> on the first line of each function.</p></details><details><summary>Why LEFT JOIN with IS NULL?</summary><p>A course with no items gets NULLs on the item side; <code>i.id IS NULL</code> finds exactly those.</p></details><details><summary>Why GROUP BY u.id, m.role?</summary><p>One row per person; the role is also selected, so it is part of the grouping.</p></details>
+
+    <nav class="pager"><a href="walk-08-profile.html">&larr; Walkthrough: Edit profile, photo, password</a><a href="index.html">All pages</a><a href="walk-10-search.html">Walkthrough: Search &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

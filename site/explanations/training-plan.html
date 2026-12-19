@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Team training plan · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Team training plan</h1>
+    <p class="muted">How the whole team gets ready: who reads what, the steps, and a checklist for each member.</p>
+
+    <div class="callout callout-info">Goal: <strong>any member can explain any page</strong>, from the button to the database, and show it in the code. The short version of this plan is in the <a href="quick-guide.html">Quick Guide</a>.</div>
+    <h2>Who owns what</h2>
+    <table class="table"><tr><th>Member</th><th>Owns</th><th>Read</th><th>Reviews</th></tr><tr><td><strong>M1</strong></td><td>Sign in and invitation, Home</td><td><code>walk-01-sign-in.html, walk-02-home.html</code></td><td>Members (walk-07)</td></tr><tr><td><strong>M2</strong></td><td>Courses, Course, items and files</td><td><code>walk-03-courses.html</code></td><td>Edit profile (walk-08)</td></tr><tr><td><strong>M3</strong></td><td>Projects and the Project page</td><td><code>walk-04-projects.html</code></td><td>Courses (walk-03)</td></tr><tr><td><strong>M4</strong></td><td>Task page, materials and files, Members</td><td><code>walk-05-tasks.html, walk-06-files.html, walk-07-members.html</code></td><td>Manager dashboard (walk-09)</td></tr><tr><td><strong>M5</strong></td><td>Edit profile, Manager dashboard, Search, tests</td><td><code>walk-08, walk-09, walk-10, walk-14</code></td><td>Projects (walk-04)</td></tr><tr><td><strong>M6</strong></td><td>The big picture, database, security, front end, diagrams</td><td><code>walk-00, walk-11, walk-12, walk-13, the Phase 1 and 2 reports</code></td><td>everything</td></tr></table>
+    <h2>Step 1: a working copy</h2>
+    <ol class="flow"><li>Install XAMPP, unzip the site to <code>C:\xampp\htdocs\campus-web\site</code>, follow <a href="walk-14-tests.html">the install steps</a>: migrate, create_owner, demo.</li><li>Sign in as <code>sara@demo.local</code> and <code>omar@demo.local</code> (password <code>demo12345</code>).</li><li>Run <code>tests\run.php</code>: 104 passed.</li></ol>
+    <h2>Step 2: the big picture, together</h2>
+    <ol class="flow"><li><a href="quick-guide.html">Quick Guide</a> Parts 1 to 5.</li><li><a href="walk-00-request.html">The journey of one request</a>, with the files open.</li><li><a href="walk-11-database.html">The database</a> with the final ERD.</li><li><a href="walk-12-security.html">Security</a>.</li></ol>
+    <h2>Step 3: your own pages</h2>
+    <ol class="flow"><li>Read your cards in the Quick Guide, then your walkthrough pages (table above) if you want more.</li><li>Click every button of your pages as Sara and as Omar.</li><li>For each page: the route, the function, the tables, the role check, one validation rule.</li></ol>
+    <h2>Step 4: explain to each other</h2>
+    <ol class="flow"><li>Each member explains their pages with the site on screen.</li><li>The others ask questions from the <a href="questions.html">question bank</a>.</li><li>Everyone takes the <a href="quiz.html">quiz</a>.</li><li>Then everyone explains one page they do not own.</li></ol>
+    <h2>Step 5: practice discussion</h2>
+    <ol class="flow"><li>One member asks random questions to random people, including "show me in the code".</li><li>Full run-through: start XAMPP, sign in, show the 7 pages, run the tests, open the reports.</li></ol>
+    <h2>Each member checks: "I can..."</h2>
+    <ul class="checklist">
+      <li>explain how a page works, from the address to the screen</li>
+      <li>show my pages' controller and view</li>
+      <li>name the tables my pages use</li>
+      <li>show where SQL injection, XSS and CSRF are stopped</li>
+      <li>say who may do what on my pages</li>
+      <li>read the use case diagram, the ERD and the sequence diagram</li>
+      <li>run the tests</li>
+    </ul>
+    <h2>On the day</h2>
+    <ul class="checklist">
+      <li>Start Apache and MySQL, sign in once, run the tests once.</li>
+      <li>Have open: the site (admin and member windows), VS Code, the reports, the Quick Guide.</li>
+      <li>Answer what was asked, then show it. If you do not know, say which file you would look in, and look.</li>
+    </ul>
+
+    <nav class="pager"><a href="quick-guide.html">&larr; Quick Guide</a><a href="index.html">All pages</a><a href="glossary.html">Words you need &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

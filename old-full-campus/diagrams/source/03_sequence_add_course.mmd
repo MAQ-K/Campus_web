@@ -1,0 +1,35 @@
+sequenceDiagram
+    autonumber
+    actor M as Manager (owner or admin)
+    participant B as Browser + app.js popup
+    participant R as public/index.php (router)
+    participant C as controllers/courses.php
+    participant H as bootstrap.php helpers
+    participant DB as MySQL (campus)
+    M->>B: Click "Add course"
+    B->>R: GET /courses/new
+    R->>C: course_form_page()
+    C->>H: require_role('owner','admin')
+    H-->>C: signed-in user (or 403 page)
+    C->>H: current_semester(workspace_id)
+    H->>DB: SELECT current semester (prepared)
+    DB-->>H: semester row
+    C-->>B: HTML form + hidden CSRF token
+    B-->>M: Form opens in a popup
+    M->>B: Fill code, name, instructor, colour and press Save
+    B->>R: POST /courses/save (form data + csrf_token)
+    R->>C: course_save()
+    C->>H: verify_csrf() then require_role()
+    C->>C: trim and validate code, name, lengths, colour
+    alt Alternative flow: validation fails
+        C-->>B: 200 OK, same form with error message
+        B-->>M: Error shown inside the popup, data kept
+    else Main flow: data is valid
+        C->>DB: INSERT INTO courses (...) VALUES (?,?,?,?,...)
+        DB-->>C: new course id
+        C->>H: flash("CODE added.")
+        C-->>B: 302 redirect to /course?id=NEW
+        B->>R: GET /course?id=NEW
+        R-->>B: Course page with success message
+        B-->>M: Sees the new course
+    end

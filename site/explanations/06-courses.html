@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 6: Courses · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 6: Courses and Course</h1>
+    <p class="muted">The team's courses, and the lectures, sections, assignments and extras inside each.</p>
+    <div class="callout callout-warn later"><strong>Changed later:</strong> Step 17 added files on course items (lecture slides, assignment sheets...). See <a href="walk-03-courses.html">the courses walkthrough</a>.</div>
+
+    <h2>Two tables</h2>
+    <p><code>courses</code> and <code>course_items</code>. One course has many items: a <em>one-to-many</em> relation, made by the
+      <code>course_id</code> column in the item. Deleting a course deletes its items (<code>ON DELETE CASCADE</code>).</p>
+
+    <h2>Who may do what</h2>
+    <table class="table">
+      <tr><th>See</th><td>Everyone in the team</td></tr>
+      <tr><th>Courses: add, edit, delete</th><td>Owner and admin</td></tr>
+      <tr><th>Items: add, edit</th><td>Everyone</td></tr>
+      <tr><th>Items: delete</th><td>Managers, or the person who added it</td></tr>
+    </table>
+
+    <h2>Keeping teams apart</h2>
+<pre><code>SELECT * FROM courses WHERE id = ? AND workspace_id = ?</code></pre>
+    <p>The address says <code>/course?id=3</code>, and anyone can change the 3. Because the query also asks for <em>your</em>
+      workspace, another team's course is simply not found.</p>
+
+    <h2>Validation</h2>
+    <p><code>course_input()</code> and <code>item_input()</code> check the form and return the values plus an error message.
+      On an error the form is shown again with what you typed. The same function serves "add" and "edit".</p>
+
+    <h2>The filter</h2>
+    <p><code>/course?id=3&amp;type=lecture</code>. The type is accepted only if it is one of our four words; then
+      <code>AND type = ?</code> is added to the query. It is a normal link, so it needs no JavaScript.</p>
+
+    <h2>The list query</h2>
+    <p>The Courses page uses one query: <code>LEFT JOIN</code> keeps courses that have no items, <code>COUNT</code> counts the
+      items, and <code>MIN</code> finds the nearest deadline still ahead.</p>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>Where is CRUD?</summary><p>Create, read, update and delete exist for both courses and items.</p></details>
+    <details><summary>Why GET for the filter but POST for delete?</summary><p>GET only reads and can be bookmarked. POST changes data and carries a CSRF token.</p></details>
+    <details><summary>Why LEFT JOIN?</summary><p>A normal JOIN would hide a course that has no items yet.</p></details>
+    <details><summary>What if two people use the same course code?</summary><p>PHP checks first and shows a message; the database also has a <code>UNIQUE</code> rule.</p></details>
+    <details><summary>Where are files and grades?</summary><p>Left out of this version. The full Campus app has them.</p></details>
+
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

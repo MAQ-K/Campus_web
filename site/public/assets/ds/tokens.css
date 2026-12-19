@@ -1,0 +1,80 @@
+/* tokens.css: EVERY colour, size and shadow of the site, as variables. Pages use var(--name), never a raw value.
+   Copied from the Campus design system (Campus is created and owned by MA.ALQERSH). */
+:root{--space-1:4px;
+  --space-2:8px;
+  --space-3:12px;
+  --space-4:16px;
+  --space-5:24px;
+  --space-6:32px;
+  --space-7:48px;
+  --space-8:64px;
+  --space-9:80px;
+  --radius-none:0px;
+  --radius-sm:8px;
+  --radius-md:12px;
+  --radius-lg:20px;
+  --radius-xl:30px;
+  --radius-pill:999px;
+  --font-sans:Urbanist, "Segoe UI", system-ui, -apple-system, sans-serif;
+  --bg:#111111;
+  --bg-subtle:#171717;
+  --bg-muted:#222222;
+  --surface-dark:#3a0a10;
+  --border:#33201f;
+  --text-primary:#f2f2f2;
+  --text-secondary:#a3a3a3;
+  --text-muted:#6b6b6b;
+  --on-dark:#ffffff;
+  --on-dark-secondary:#e8b9bf;
+  --action:#8f1420;
+  --action-hover:#a81b29;
+  --on-action:#ffffff;
+  --accent:#e0707c;
+  --accent-hover:#ea8f99;
+  --accent-muted:#b85560;
+  --accent-soft:#2e0d12;
+  --on-accent:#111111;
+  --focus:var(--accent);
+  --shadow-subtle:0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-floating:0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-emphasis:0 12px 32px rgba(0, 0, 0, 0.6);
+  color-scheme:dark
+}
+:root[data-theme="light"]{--bg:#ffffff;
+  --bg-subtle:#f7f7f7;
+  --bg-muted:#ececec;
+  --surface-dark:#590a12;
+  --border:#d9d9d9;
+  --text-primary:#171717;
+  --text-secondary:#666666;
+  --text-muted:#a3a3a3;
+  --on-dark:#ffffff;
+  --on-dark-secondary:#e8b9bf;
+  --action:#760d18;
+  --action-hover:#590a12;
+  --on-action:#ffffff;
+  --accent:#760d18;
+  --accent-hover:#590a12;
+  --accent-muted:#9c3440;
+  --accent-soft:#f7eaec;
+  --on-accent:#ffffff;
+  --focus:var(--accent);
+  --shadow-subtle:0 2px 8px rgba(0, 0, 0, 0.04);
+  --shadow-floating:0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-emphasis:0 12px 32px rgba(0, 0, 0, 0.10);
+  color-scheme:light
+}
+
+/* Added for campus-web: the see-through shades laid over the hero picture. The original wrote these
+   straight into its page styles; here they live with every other colour. */
+:root {
+  --shade-strong: rgba(17, 17, 17, .95);   /* almost black: keeps white text readable on the picture */
+  --shade-mid: rgba(17, 17, 17, .7);
+  --shade-soft: rgba(17, 17, 17, .35);
+  --shade-none: rgba(17, 17, 17, 0);
+  --red-tint: rgba(118, 13, 24, .35);      /* the red glow over the picture */
+  --glass: rgba(17, 17, 17, .5);           /* a button on the picture */
+  --glass-line: rgba(255, 255, 255, .3);
+  --glass-soft: rgba(255, 255, 255, .12);
+  --on-dark-soft: #d9d9d9;                 /* secondary text on the picture */
+}

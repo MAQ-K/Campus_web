@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walkthrough: Home · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Walkthrough: Home</h1>
+    <p class="muted">The first page after sign-in. Files: app/controllers/home.php, views/home.php, views/deadlines.php, project_cards.php, course_cards.php.</p>
+
+    <figure class="shot"><img src="img/home.jpg" alt="The Home page" loading="lazy"><figcaption>Home, signed in as Sara (admin), with the demo data.</figcaption></figure>
+    <h2>The route</h2>
+    <table class="table routes"><tr><th>Method</th><th>Address</th><th>Function that runs</th></tr><tr><td><code>GET</code></td><td><code>/</code></td><td><code>home_page()</code></td></tr></table>
+    <h2>What the page shows, and where each part comes from</h2>
+    <table class="table"><tr><th>Greeting and date</th><td>Computed in the view (<code>date('G')</code> gives the hour).</td></tr><tr><th>"N deadlines in the next 7 days"</th><td>Counted in the view from the 14-day list.</td></tr><tr><th>Your open tasks</th><td>The first query in <code>home_page()</code>: tasks assigned to you, not done, in projects that are not archived.</td></tr><tr><th>Projects cards</th><td><code>project_list()</code> (projects.php), filtered to active and not archived.</td></tr><tr><th>Courses cards</th><td><code>course_list()</code> (courses.php).</td></tr><tr><th>Deadlines</th><td><code>upcoming($ws, 14)</code>: course items and open tasks due in the next 14 days, plus overdue tasks.</td></tr></table>
+    <h2>The controller</h2>
+    <figure class="code"><figcaption>app/controllers/home.php · home_page()</figcaption><pre><code>function home_page(): void
+{
+    $me = require_login();
+    $ws = (int) $me[&#x27;workspace_id&#x27;];
+
+    $query = db()-&gt;prepare(
+        &quot;SELECT t.id, t.title, t.due_at, p.id AS project_id, p.name AS project
+         FROM tasks t JOIN projects p ON p.id = t.project_id
+         WHERE t.workspace_id = ? AND t.assignee_id = ? AND t.status = &#x27;todo&#x27; AND p.archived_at IS NULL
+         ORDER BY t.due_at IS NULL, t.due_at&quot;
+    );
+    $query-&gt;execute([$ws, $me[&#x27;id&#x27;]]);
+    $myTasks = $query-&gt;fetchAll();
+
+    // Only the active projects that are not archived: the same cards as the Projects page.
+    $projects = array_filter(project_list($ws), fn ($project) =&gt; $project[&#x27;status&#x27;] === &#x27;active&#x27; &amp;&amp; $project[&#x27;archived_at&#x27;] === null);
+
+    // &#x27;home&#x27; =&gt; true tells the layout to float the top bar over the full-screen hero picture.
+    view(&#x27;home&#x27;, [&#x27;title&#x27; =&gt; &#x27;Home&#x27;, &#x27;home&#x27; =&gt; true, &#x27;me&#x27; =&gt; $me, &#x27;myTasks&#x27; =&gt; $myTasks,
+                  &#x27;deadlines&#x27; =&gt; upcoming($ws, 14), &#x27;projects&#x27; =&gt; $projects, &#x27;courses&#x27; =&gt; course_list($ws)]);
+}</code></pre></figure>
+    <h2>upcoming(): two tables in one list</h2>
+    <figure class="code"><figcaption>app/controllers/home.php · upcoming()</figcaption><pre><code>// Deadlines of one workspace up to $days ahead, from two places: course items and open tasks.
+// A task that is past its date and not done is included too (it is overdue).
+// Only tasks of ACTIVE projects count: a project that is done, on hold or archived has no deadlines.
+function upcoming(int $workspaceId, int $days): array
+{
+    $now   = date(&#x27;Y-m-d H:i:s&#x27;);
+    $until = date(&#x27;Y-m-d H:i:s&#x27;, strtotime(&quot;+$days days&quot;));
+
+    $query = db()-&gt;prepare(
+        &quot;SELECT &#x27;course&#x27; AS kind, i.title, i.due_at, c.code AS source, CONCAT(&#x27;/course?id=&#x27;, c.id) AS link
+         FROM course_items i JOIN courses c ON c.id = i.course_id
+         WHERE i.workspace_id = ? AND i.due_at &gt;= ? AND i.due_at &lt;= ?
+         UNION ALL
+         SELECT &#x27;task&#x27;, t.title, t.due_at, p.name, CONCAT(&#x27;/task?id=&#x27;, t.id)
+         FROM tasks t JOIN projects p ON p.id = t.project_id
+         WHERE t.workspace_id = ? AND t.status = &#x27;todo&#x27; AND p.status = &#x27;active&#x27; AND p.archived_at IS NULL AND t.due_at &lt;= ?
+         ORDER BY due_at&quot;
+    );
+    $query-&gt;execute([$workspaceId, $now, $until, $workspaceId, $until]);
+    return $query-&gt;fetchAll();
+}</code></pre></figure>
+    <p><code>UNION ALL</code> puts the rows of two queries under each other. Both halves return the same 5 columns
+      (kind, title, due_at, source, link), so they fit in one list sorted by date. The second half has no lower date limit,
+      which is how <strong>overdue</strong> tasks stay on the list until someone ticks them. A course item has no "done",
+      so it leaves the list when its date passes. Only tasks of <em>active, not archived</em> projects count.</p>
+    <p>The same function feeds the <a href="walk-09-manage.html">Manager dashboard</a> (with 7 days): one rule, written once.</p>
+    <h2>Shared pieces (partial views)</h2>
+    <figure class="code"><figcaption>app/views/home.php</figcaption><pre><code>&lt;?= render(&#x27;project_cards&#x27;, [&#x27;projects&#x27; =&gt; $projects]) ?&gt;
+&lt;?= render(&#x27;course_cards&#x27;, [&#x27;courses&#x27; =&gt; $courses]) ?&gt;
+&lt;?= render(&#x27;deadlines&#x27;, [&#x27;deadlines&#x27; =&gt; $deadlines]) ?&gt;</code></pre></figure>
+    <p><code>render()</code> runs a small template and returns its HTML. The project cards look the same on Home and on the
+      Projects page because both use <code>project_cards.php</code>.</p>
+    <figure class="code"><figcaption>app/controllers/projects.php · project_list()</figcaption><pre><code>// Every project of a workspace, with how many tasks it has, how many are done, and how many are overdue.
+// Used by the Projects page and by Home (both show the same cards).
+function project_list(int $workspaceId): array
+{
+    $query = db()-&gt;prepare(
+        &quot;SELECT p.id, p.name, p.status, p.due_on, p.archived_at,
+                COUNT(t.id) AS tasks,
+                COALESCE(SUM(t.status = &#x27;done&#x27;), 0) AS done,
+                COALESCE(SUM(t.status = &#x27;todo&#x27; AND t.due_at &lt; ?), 0) AS late
+         FROM projects p
+         LEFT JOIN tasks t ON t.project_id = p.id
+         WHERE p.workspace_id = ?
+         GROUP BY p.id
+         ORDER BY p.due_on IS NULL, p.due_on, p.name&quot;
+    );
+    $query-&gt;execute([date(&#x27;Y-m-d H:i:s&#x27;), $workspaceId]);
+    return $query-&gt;fetchAll();
+}</code></pre></figure>
+    <p><code>t.status = 'done'</code> is 1 or 0 in MySQL, so <code>SUM()</code> counts the done tasks. <code>COALESCE(..., 0)</code>
+      turns "no tasks at all" (NULL) into 0. Progress is never stored: it is counted fresh every time, so it can never be wrong.</p>
+    <h2>Questions you might be asked</h2>
+    <details><summary>Where is the data limited to our team?</summary><p>Every query has <code>workspace_id = ?</code> with your workspace.</p></details><details><summary>Why is a done project not in the deadlines?</summary><p>A project that is Done, On hold or archived has no deadlines (<code>p.status = 'active' AND p.archived_at IS NULL</code>).</p></details><details><summary>What is UNION ALL vs UNION?</summary><p>UNION removes duplicate rows (extra work); UNION ALL keeps all rows. Our two halves can never duplicate each other, so ALL is enough.</p></details><details><summary>Why is the progress not a column?</summary><p>A stored number could get out of date. Counting from the tasks is always right, and fast for one team.</p></details>
+
+    <nav class="pager"><a href="walk-01-sign-in.html">&larr; Walkthrough: sign in, sign out, join by invitation</a><a href="index.html">All pages</a><a href="walk-03-courses.html">Walkthrough: Courses, a course, its items and files &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

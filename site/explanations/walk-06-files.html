@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walkthrough: uploads, files and project materials · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Walkthrough: uploads, files and project materials</h1>
+    <p class="muted">All upload rules live in one file, app/uploads.php, used by course items and project materials. Also: controllers/materials.php, views/project_materials.php.</p>
+
+    <h2>The routes</h2>
+    <table class="table routes"><tr><th>Method</th><th>Address</th><th>Function that runs</th></tr><tr><td><code>POST</code></td><td><code>/material</code></td><td><code>material_create()</code></td></tr><tr><td><code>GET</code></td><td><code>/material/edit</code></td><td><code>material_edit_page()</code></td></tr><tr><td><code>POST</code></td><td><code>/material/update</code></td><td><code>material_update()</code></td></tr><tr><td><code>POST</code></td><td><code>/material/delete</code></td><td><code>material_delete()</code></td></tr><tr><td><code>GET</code></td><td><code>/file</code></td><td><code>file_download()</code></td></tr></table>
+    <p>Plus <code>GET /item/file</code> and <code>POST /item/file/delete</code> (course items, in items.php) and
+      <code>GET /avatar</code> (profile photos, in profile.php).</p>
+    <h2>The rules, at the top of app/uploads.php</h2>
+    <figure class="code"><figcaption>app/uploads.php</figcaption><pre><code>const FILE_MAX = 20 * 1024 * 1024;               // 20 MB per file (XAMPP allows 40 MB per form)
+
+const FILE_TYPES = [&#x27;pdf&#x27;, &#x27;doc&#x27;, &#x27;docx&#x27;, &#x27;ppt&#x27;, &#x27;pptx&#x27;, &#x27;xls&#x27;, &#x27;xlsx&#x27;, &#x27;txt&#x27;, &#x27;csv&#x27;, &#x27;md&#x27;, &#x27;sql&#x27;, &#x27;html&#x27;, &#x27;htm&#x27;,
+                    &#x27;zip&#x27;, &#x27;rar&#x27;, &#x27;7z&#x27;, &#x27;png&#x27;, &#x27;jpg&#x27;, &#x27;jpeg&#x27;, &#x27;gif&#x27;, &#x27;webp&#x27;];
+
+// These open in the browser tab; every other type (Word, PowerPoint, zip...) is downloaded.
+const FILE_OPEN = [
+    &#x27;pdf&#x27;  =&gt; &#x27;application/pdf&#x27;,
+    &#x27;png&#x27;  =&gt; &#x27;image/png&#x27;, &#x27;jpg&#x27; =&gt; &#x27;image/jpeg&#x27;, &#x27;jpeg&#x27; =&gt; &#x27;image/jpeg&#x27;, &#x27;gif&#x27; =&gt; &#x27;image/gif&#x27;, &#x27;webp&#x27; =&gt; &#x27;image/webp&#x27;,
+    &#x27;txt&#x27;  =&gt; &#x27;text/plain; charset=utf-8&#x27;, &#x27;md&#x27; =&gt; &#x27;text/plain; charset=utf-8&#x27;,
+    &#x27;csv&#x27;  =&gt; &#x27;text/plain; charset=utf-8&#x27;, &#x27;sql&#x27; =&gt; &#x27;text/plain; charset=utf-8&#x27;,
+    &#x27;html&#x27; =&gt; &#x27;text/html; charset=utf-8&#x27;, &#x27;htm&#x27; =&gt; &#x27;text/html; charset=utf-8&#x27;,
+];</code></pre></figure>
+    <h2>The journey of one file</h2>
+    <ol class="flow"><li><strong>The form</strong> has <code>enctype="multipart/form-data"</code> (without it the browser sends only the file name) and <code>name="files[]" multiple</code> (several at once).</li><li><strong>PHP receives it</strong> in a temporary folder and describes it in <code>$_FILES</code>. <code>picked_files()</code> turns that into a simple list.</li><li><strong>We check every file before saving any</strong> (<code>files_problem()</code>): it arrived, it is 20 MB or less, its extension is in <code>FILE_TYPES</code>. A <code>.php</code> file is refused.</li><li><strong>We store it</strong> with <code>store_file()</code> in <code>storage/files/</code> (outside <code>public/</code>) under a random name like <code>9f3a...c1.pdf</code>. The real name is kept only in the database, as the title people see.</li><li><strong>Someone opens it</strong>: <code>/file?id=N</code> or <code>/item/file?id=N</code>. The controller checks you are signed in and the file is in your team (else 404), then <code>send_file()</code> sends it.</li><li><strong>Deleting</strong>: <code>delete_stored_files()</code> removes the file from the disk, then the row is deleted.</li></ol>
+    <figure class="code"><figcaption>app/uploads.php · file_problem()</figcaption><pre><code>// What is wrong with one uploaded file, or null when it is fine.
+function file_problem(array $file): ?string
+{
+    if ($file[&#x27;error&#x27;] === UPLOAD_ERR_INI_SIZE || $file[&#x27;error&#x27;] === UPLOAD_ERR_FORM_SIZE || $file[&#x27;size&#x27;] &gt; FILE_MAX) {
+        return $file[&#x27;name&#x27;] . &#x27; is bigger than &#x27; . file_size(FILE_MAX) . &#x27;. For big things, put a link in the notes instead.&#x27;;
+    }
+    if ($file[&#x27;error&#x27;] !== UPLOAD_ERR_OK || !is_uploaded_file($file[&#x27;tmp_name&#x27;])) {
+        return $file[&#x27;name&#x27;] . &#x27; did not arrive. Try again.&#x27;;
+    }
+    if (!in_array(file_extension($file[&#x27;name&#x27;]), FILE_TYPES, true)) {
+        return $file[&#x27;name&#x27;] . &#x27;: this type of file is not allowed.&#x27;;
+    }
+    return null;
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/uploads.php · store_file()</figcaption><pre><code>// Moves one checked upload into storage/files/ under a new random name. Returns that name, or null if it failed.
+function store_file(array $file): ?string
+{
+    $stored = bin2hex(random_bytes(16)) . &#x27;.&#x27; . file_extension($file[&#x27;name&#x27;]);
+    if (!is_dir(ROOT . &#x27;/storage/files&#x27;)) {
+        mkdir(ROOT . &#x27;/storage/files&#x27;, 0775, true);
+    }
+    return move_uploaded_file($file[&#x27;tmp_name&#x27;], ROOT . &#x27;/storage/files/&#x27; . $stored) ? $stored : null;
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/uploads.php · send_file()</figcaption><pre><code>// Sends a stored file to the browser. $title is the name people see (and the download name).
+// Call it only AFTER checking that the file belongs to the visitor&#x27;s team.
+function send_file(string $fileName, string $title): void
+{
+    $path = ROOT . &#x27;/storage/files/&#x27; . basename($fileName);
+    if (!is_file($path)) {
+        not_found();
+    }
+    $extension = file_extension($path);
+    $opens     = isset(FILE_OPEN[$extension]);
+    if (file_extension($title) !== $extension) {
+        $title .= &#x27;.&#x27; . $extension;                   // a renamed file still opens with the right program
+    }
+
+    if ($extension === &#x27;html&#x27; || $extension === &#x27;htm&#x27;) {
+        // An uploaded web page could contain a script. &quot;sandbox&quot; makes the browser treat it as coming from
+        // nowhere: no scripts run, no forms send, and it cannot read anything of our site. Its own styles and
+        // pictures still show. This header replaces the site&#x27;s normal one for this answer only.
+        header(&quot;Content-Security-Policy: sandbox; default-src &#x27;none&#x27;; style-src &#x27;unsafe-inline&#x27; https:; &quot;
+            . &quot;img-src data: https:; font-src data: https:&quot;);
+    }
+    header(&#x27;Content-Type: &#x27; . ($opens ? FILE_OPEN[$extension] : &#x27;application/octet-stream&#x27;));
+    header(&#x27;Content-Disposition: &#x27; . ($opens ? &#x27;inline&#x27; : &#x27;attachment&#x27;) . &#x27;; filename=&quot;&#x27;
+        . preg_replace(&#x27;/[^A-Za-z0-9._-]+/&#x27;, &#x27;_&#x27;, $title) . &#x27;&quot;; filename*=UTF-8\&#x27;\&#x27;&#x27; . rawurlencode($title));
+    header(&#x27;Content-Length: &#x27; . filesize($path));
+    header(&#x27;Cache-Control: private, max-age=3600&#x27;);
+    readfile($path);
+}</code></pre></figure>
+    <h3>Why an uploaded HTML file is safe to open: the sandbox</h3>
+    <p>An HTML file can contain JavaScript. Opened as part of our site, that script could act as the signed-in person (XSS).
+      So <code>send_file()</code> adds <code>Content-Security-Policy: sandbox</code>: the browser treats the page as coming from
+      nowhere. Its scripts do not run, its forms cannot send, it cannot read our cookies. Its text, styles and pictures still show.</p>
+    <h3>Too big for PHP</h3>
+    <figure class="code"><figcaption>app/uploads.php · upload_too_big()</figcaption><pre><code>// &quot;Too big for PHP&quot;: when a form is bigger than post_max_size, PHP throws ALL of it away (the CSRF token too),
+// so $_POST is empty although something was sent. Pages with uploads check this first and say what happened.
+function upload_too_big(): bool
+{
+    return empty($_POST) &amp;&amp; (int) ($_SERVER[&#x27;CONTENT_LENGTH&#x27;] ?? 0) &gt; 0;
+}</code></pre></figure>
+    <p>When a form is bigger than PHP's <code>post_max_size</code> (40 MB on XAMPP), PHP throws the whole form away, the CSRF
+      token too. Without this check the visitor would read "This form has expired". That is why the project or course id is in
+      the <em>address</em> of upload forms (<code>/material?project=3</code>): it survives, so we know where to go back.</p>
+
+    <h2>Project materials: files, links and notes in folders</h2>
+    <figure class="code"><figcaption>app/controllers/materials.php · material_input()</figcaption><pre><code>// Reads the material form (title, folder, and the link or the note text). Returns [values, error or null].
+function material_input(string $kind): array
+{
+    $material = [
+        &#x27;kind&#x27;   =&gt; $kind,
+        &#x27;title&#x27;  =&gt; trim(post(&#x27;title&#x27;)),
+        &#x27;folder&#x27; =&gt; trim(preg_replace(&#x27;/\s+/u&#x27;, &#x27; &#x27;, post(&#x27;folder&#x27;))),   // &quot;  Design   docs &quot; -&gt; &quot;Design docs&quot;
+        &#x27;url&#x27;    =&gt; trim(post(&#x27;url&#x27;)),
+        &#x27;body&#x27;   =&gt; trim(str_replace(&quot;\r\n&quot;, &quot;\n&quot;, post(&#x27;body&#x27;))),
+    ];
+    // Only http and https links: a &quot;javascript:&quot; link would run code when someone clicks it.
+    $scheme = strtolower((string) parse_url($material[&#x27;url&#x27;], PHP_URL_SCHEME));
+
+    $error = null;
+    if (mb_strlen($material[&#x27;folder&#x27;]) &gt; 60) {
+        $error = &#x27;A folder name can be up to 60 characters.&#x27;;
+    } elseif (mb_strlen($material[&#x27;title&#x27;]) &gt; 255) {
+        $error = &#x27;The title can be up to 255 characters.&#x27;;
+    } elseif ($kind === &#x27;link&#x27; &amp;&amp; (!filter_var($material[&#x27;url&#x27;], FILTER_VALIDATE_URL)
+              || !in_array($scheme, [&#x27;http&#x27;, &#x27;https&#x27;], true) || strlen($material[&#x27;url&#x27;]) &gt; 2000)) {
+        $error = &#x27;Enter a full link that starts with https://&#x27;;
+    } elseif ($kind === &#x27;note&#x27; &amp;&amp; $material[&#x27;title&#x27;] === &#x27;&#x27;) {
+        $error = &#x27;Give the note a title.&#x27;;
+    } elseif ($kind === &#x27;note&#x27; &amp;&amp; mb_strlen($material[&#x27;body&#x27;]) &gt; 20000) {
+        $error = &#x27;The note can be up to 20000 characters.&#x27;;
+    }
+    return [$material, $error];
+}</code></pre></figure>
+    <p><strong>Links must be http or https.</strong> A <code>javascript:</code> link would run code when someone clicks it.
+      <code>parse_url()</code> reads the scheme and we allow only those two.</p>
+    <figure class="code"><figcaption>app/controllers/materials.php · material_create()</figcaption><pre><code>// POST /material?project=N adds a file (or several), a link or a note.
+// The project id is in the address, not in the form: a too-big upload makes PHP throw the whole form away.
+function material_create(): void
+{
+    $me      = require_login();
+    $project = find_project($me, (int) ($_GET[&#x27;project&#x27;] ?? 0));
+    $back    = &#x27;/project?id=&#x27; . $project[&#x27;id&#x27;] . &#x27;#materials&#x27;;
+
+    if (upload_too_big()) {
+        flash(&#x27;Those files are too big together. Each file can be up to &#x27; . file_size(FILE_MAX) . &#x27;.&#x27;, &#x27;error&#x27;);
+        redirect($back);
+    }
+    verify_csrf();
+    $me = require_role(&#x27;owner&#x27;, &#x27;admin&#x27;);
+
+    $kind = post(&#x27;kind&#x27;);
+    if (!isset(material_kinds()[$kind])) {
+        not_found();
+    }
+    [$material, $error] = material_input($kind);
+
+    // Files: check EVERY file before storing any, so a bad one does not leave half the files saved.
+    $files = $kind === &#x27;file&#x27; ? picked_files() : [];
+    if (!$error &amp;&amp; $kind === &#x27;file&#x27; &amp;&amp; !$files) {
+        $error = &#x27;Choose at least one file.&#x27;;
+    }
+    $error = $error ?: files_problem($files);
+    if ($error) {
+        show_project($me, $project, $kind, $material, $error);
+        return;
+    }
+
+    $folder = $material[&#x27;folder&#x27;] === &#x27;&#x27; ? null : $material[&#x27;folder&#x27;];
+    $add = db()-&gt;prepare(&#x27;INSERT INTO project_materials (workspace_id, project_id, kind, folder, title, url, body, file_name, size_bytes, created_by)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)&#x27;);
+
+    if ($kind === &#x27;file&#x27;) {
+        foreach ($files as $file) {
+            // Stored under our own random name; the visitor&#x27;s name is kept only as the title people see.
+            if ($stored = store_file($file)) {
+                $add-&gt;execute([$me[&#x27;workspace_id&#x27;], $project[&#x27;id&#x27;], &#x27;file&#x27;, $folder, mb_substr($file[&#x27;name&#x27;], 0, 255),
+                               null, null, $stored, $file[&#x27;size&#x27;], $me[&#x27;id&#x27;]]);
+            }
+        }
+        flash(count($files) === 1 ? &#x27;File uploaded.&#x27; : count($files) . &#x27; files uploaded.&#x27;);
+    } else {
+        $title = $kind === &#x27;link&#x27; &amp;&amp; $material[&#x27;title&#x27;] === &#x27;&#x27; ? (string) parse_url($material[&#x27;url&#x27;], PHP_URL_HOST) : $material[&#x27;title&#x27;];
+        $add-&gt;execute([$me[&#x27;workspace_id&#x27;], $project[&#x27;id&#x27;], $kind, $folder, $title,
+                       $kind === &#x27;link&#x27; ? $material[&#x27;url&#x27;] : null, $kind === &#x27;note&#x27; ? $material[&#x27;body&#x27;] : null,
+                       null, null, $me[&#x27;id&#x27;]]);
+        flash($kind === &#x27;link&#x27; ? &#x27;Link added.&#x27; : &#x27;Note added.&#x27;);
+    }
+    redirect($back);
+}</code></pre></figure>
+    <figure class="code"><figcaption>app/controllers/materials.php · file_download()</figcaption><pre><code>// GET /file?id=N sends one uploaded file, only to someone in the same team.
+function file_download(): void
+{
+    $me       = require_login();
+    $material = find_material($me, (int) ($_GET[&#x27;id&#x27;] ?? 0));
+
+    if ($material[&#x27;kind&#x27;] !== &#x27;file&#x27;) {
+        not_found();
+    }
+    send_file((string) $material[&#x27;file_name&#x27;], $material[&#x27;title&#x27;]);   // app/uploads.php
+}</code></pre></figure>
+
+    <h2>Profile photos are checked even more strictly</h2>
+    <p>Photos (<a href="walk-08-profile.html">profile walkthrough</a>) are checked by looking <em>inside</em> the file with
+      <code>finfo</code> and <code>getimagesize()</code>: the name and the type the browser claims can both be faked.</p>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>Why not keep uploads in public/? It would be simpler.</summary><p>Then anyone with the address could open any file, even from another team, without signing in. Outside <code>public/</code>, every file goes through a page that checks who you are.</p></details><details><summary>Why a random file name?</summary><p>Two people can upload "slides.pdf"; and a name could contain tricks like <code>../</code>. Our own random name avoids both.</p></details><details><summary>The browser already has accept=".pdf,...". Why check again?</summary><p>Anyone can send a request without our form (our tests do). The browser check is only a convenience.</p></details><details><summary>Why is the type sent from OUR list, not from the file?</summary><p>So an uploaded file cannot pretend to be something the browser would run. Anything not in <code>FILE_OPEN</code> is downloaded, not opened.</p></details><details><summary>What does <code>basename()</code> do in send_file()?</summary><p>Keeps only the file name, so a stored value can never point outside <code>storage/files/</code>.</p></details><details><summary>What is <code>rel="noopener"</code> on file links?</summary><p>The new tab cannot control the tab it was opened from.</p></details>
+
+    <nav class="pager"><a href="walk-05-tasks.html">&larr; Walkthrough: tasks, the Task page, checklist, comments</a><a href="index.html">All pages</a><a href="walk-07-members.html">Walkthrough: Members, invitations and roles &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

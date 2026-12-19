@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walkthrough: the look, the layout and the little JavaScript · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Walkthrough: the look, the layout and the little JavaScript</h1>
+    <p class="muted">HTML templates, CSS design system, responsive design and app.js.</p>
+
+    <h2>Three CSS files, in this order</h2>
+    <table class="table"><tr><th><code>public/assets/ds/tokens.css</code></th><td>Only variables: every colour, space, corner. <code>--action</code> is the red of main buttons. Change one value and the site follows.</td></tr><tr><th><code>public/assets/ds/campus.css</code></th><td>The design-system pieces copied from the original Campus: <code>cp-btn</code>, <code>cp-card</code>, <code>cp-tabs</code>, <code>cp-badge</code>... They only use the variables.</td></tr><tr><th><code>public/assets/app.css</code></th><td>How our pages put the pieces together (Home hero, bands, rows, forms) and the phone rules.</td></tr></table>
+    <figure class="code"><figcaption>public/assets/ds/tokens.css (the start)</figcaption><pre><code>:root{--space-1:4px;
+  --space-2:8px;
+  --space-3:12px;
+  --space-4:16px;
+  --space-5:24px;
+  --space-6:32px;
+  --space-7:48px;
+  --space-8:64px;
+  --space-9:80px;
+  --radius-none:0px;
+  --radius-sm:8px;
+  --radius-md:12px;
+  --radius-lg:20px;
+  --radius-xl:30px;</code></pre></figure>
+    <h2>Responsive: media queries</h2>
+    <figure class="code"><figcaption>every media query in app.css and campus.css</figcaption><pre><code>@media (hover: none) 
+@media (max-width: 1024px) 
+@media (max-width: 640px) 
+@media (max-width: 860px) 
+@media (min-width: 1180px) 
+@media (min-width: 641px) and (max-height: 820px) 
+@media (prefers-reduced-motion: reduce) </code></pre></figure>
+    <p>On narrow screens the grids drop to one column, the top-bar tabs move to their own line, the project rail becomes a row of
+      tabs, and every button is at least 44 px tall (easy to tap). Check it with F12 &rarr; device toolbar.</p>
+    <h2>The layout</h2>
+    <p><code>app/views/layout.php</code> has two shapes: visitors get the sign-in card over the hero picture; signed-in people get the
+      top bar (Home, Projects, Courses, Members, and Manage for managers), the account menu, the flash message and the footer.</p>
+    <figure class="code"><figcaption>app/bootstrap.php · nav_link()</figcaption><pre><code>// One tab of the top menu; the open page is marked for the eye (a red dash) and for screen readers.
+// One menu tab. It is marked (aria-current) when you are on its page or one of its inner pages.
+function nav_link(string $path, string $label): string
+{
+    // The pages that belong to each menu tab, so the tab stays marked on its inner pages too
+    // (a task page is &quot;inside&quot; Projects, an item edit page is &quot;inside&quot; Courses).
+    $sections = [
+        &#x27;/projects&#x27; =&gt; [&#x27;/projects&#x27;, &#x27;/project&#x27;, &#x27;/task&#x27;, &#x27;/phase&#x27;, &#x27;/material&#x27;],
+        &#x27;/courses&#x27;  =&gt; [&#x27;/courses&#x27;, &#x27;/course&#x27;, &#x27;/item&#x27;],
+        &#x27;/members&#x27;  =&gt; [&#x27;/members&#x27;],
+        &#x27;/manage&#x27;   =&gt; [&#x27;/manage&#x27;],
+    ];
+    $open = false;
+    foreach ($sections[$path] ?? [$path] as $start) {
+        // &quot;/task&quot; matches /task and /task/edit, but not /tasks-something-else.
+        if (defined(&#x27;PATH&#x27;) &amp;&amp; (PATH === $start || str_starts_with(PATH, $start . &#x27;/&#x27;))) {
+            $open = true;
+        }
+    }
+    $current = $open ? &#x27; aria-current=&quot;page&quot;&#x27; : &#x27;&#x27;;
+    return &#x27;&lt;li&gt;&lt;a class=&quot;cp-tab&quot; href=&quot;&#x27; . e(url($path)) . &#x27;&quot;&#x27; . $current . &#x27;&gt;&#x27; . e($label) . &#x27;&lt;/a&gt;&lt;/li&gt;&#x27;;
+}</code></pre></figure>
+    <h2>Accessibility basics</h2>
+    <ul>
+      <li>"Skip to content" link, visible keyboard focus, <code>aria-current</code> on the open tab.</li>
+      <li>Icons are <code>aria-hidden</code>: the words next to them say the same thing.</li>
+      <li>Red is never the only sign: "Overdue" always has the word and an icon (<code>due_label()</code>).</li>
+      <li>Forms use <code>&lt;label&gt;</code>; errors have <code>role="alert"</code>.</li>
+    </ul>
+    <h2>JavaScript: small conveniences only (the site works without it)</h2>
+    <figure class="code"><figcaption>public/assets/app.js (first half)</figcaption><pre><code>// Small conveniences only. The site also works without JavaScript.
+
+// A form with data-confirm=&quot;...&quot; asks &quot;are you sure?&quot; before it is sent.
+document.addEventListener(&#x27;submit&#x27;, function (event) {
+  var question = event.target.getAttribute(&#x27;data-confirm&#x27;);
+  if (question &amp;&amp; !window.confirm(question)) {
+    event.preventDefault();               // the user pressed Cancel: do not send
+  }
+});
+
+// The account menu (&lt;details class=&quot;cp-menu&quot;&gt;) closes when you click anywhere outside it.
+document.addEventListener(&#x27;click&#x27;, function (event) {
+  document.querySelectorAll(&#x27;details.cp-menu[open]&#x27;).forEach(function (menu) {
+    if (!menu.contains(event.target)) {
+      menu.removeAttribute(&#x27;open&#x27;);
+    }
+  });
+});
+
+// A button with data-copy=&quot;some-id&quot; copies the text of the box with that id (the invitation link).
+document.addEventListener(&#x27;click&#x27;, function (event) {
+  var button = event.target.closest(&#x27;[data-copy]&#x27;);
+  if (!button) return;
+  var box = document.getElementById(button.getAttribute(&#x27;data-copy&#x27;));
+  box.select();                           // selected, so it can also be copied by hand
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(box.value);
+    button.textContent = &#x27;Copied&#x27;;
+  }
+});
+
+// A link with data-open=&quot;some-id&quot; opens the closed &lt;details&gt; box with that id (the &quot;New task&quot; button
+// opens the &quot;Add a task&quot; form). Without JavaScript the link still scrolls to the form.
+document.addEventListener(&#x27;click&#x27;, function (event) {
+  var link = event.target.closest(&#x27;[data-open]&#x27;);
+  if (link) {
+    document.getElementById(link.getAttribute(&#x27;data-open&#x27;)).setAttribute(&#x27;open&#x27;, &#x27;&#x27;);
+  }
+});</code></pre></figure>
+    <p>No inline JavaScript anywhere: the CSP header allows scripts only from our own files. Forms that open and close
+      (<code>&lt;details&gt;</code>) need no JavaScript at all.</p>
+    <h2>Questions you might be asked</h2>
+    <details><summary>Did you use Bootstrap?</summary><p>No. We reused the Campus design system (plain CSS with variables). Fewer files, and every rule is ours to explain.</p></details><details><summary>How is it responsive?</summary><p>Flexible grids plus media queries; tested at 1440 px and 390 px.</p></details><details><summary>What does JavaScript do?</summary><p>Confirm before deleting, copy the invite link, close the account menu, open the add-task box, mark the section in view, the sticky bar. Nothing that saves data.</p></details><details><summary>Where is the colour red defined?</summary><p>In <code>tokens.css</code> as a variable; pages write <code>var(--action)</code>, never the colour itself.</p></details>
+
+    <nav class="pager"><a href="walk-12-security.html">&larr; Walkthrough: security, all in one place</a><a href="index.html">All pages</a><a href="walk-14-tests.html">Walkthrough: tests, demo data and running it on a new computer &rarr;</a></nav>
+  </main>
+  <footer class="footer">Campus · Web Engineering project · Campus is created by MA.ALQERSH</footer>
+</body>
+</html>

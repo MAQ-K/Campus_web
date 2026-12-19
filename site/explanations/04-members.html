@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 4: Members · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 4: Members</h1>
+    <p class="muted">Everyone sees the team. The owner and admins manage it.</p>
+
+    <h2>Try it</h2>
+    <ol class="flow">
+      <li>Sign in as the owner and open <strong>Members</strong>.</li>
+      <li>Invite a second email. Copy the link and open it in a private window.</li>
+      <li>As that new member, open Members: there are no management buttons.</li>
+      <li>Back as the owner: make them admin, then remove them.</li>
+    </ol>
+
+    <h2>Who may do what</h2>
+    <table class="table">
+      <tr><th>See the team</th><td>Everyone signed in</td></tr>
+      <tr><th>Invite, cancel, switch admin/member</th><td>Owner and admin</td></tr>
+      <tr><th>Remove a person</th><td>Owner only</td></tr>
+    </table>
+    <p>Nobody can change the owner, and nobody can change themselves.</p>
+
+    <h2>The most important idea</h2>
+<pre><code>function can_remove(array $me, array $target): bool
+{
+    return $me['role'] === 'owner' &amp;&amp; $target['role'] !== 'owner'
+        &amp;&amp; (int) $target['id'] !== (int) $me['id'];
+}</code></pre>
+    <p>The page uses it to decide whether to <em>show</em> the Remove button. The server uses the same function to decide
+      whether to <em>accept</em> the request. Hiding a button is only comfort: anyone can send a request by hand.</p>
+
+    <h2>What happens on a button press</h2>
+    <ol class="flow">
+      <li><code>verify_csrf()</code>: did the form come from our site?</li>
+      <li><code>require_role()</code>: is this person allowed at all? If not, a 403 page.</li>
+      <li><code>find_member()</code>: is the target in <em>my</em> workspace? If not, a 404 page.</li>
+      <li>The prepared query makes the change.</li>
+      <li><code>flash()</code> saves a message and we redirect back, where it is shown once.</li>
+    </ol>
+
+    <h2>CRUD on this page</h2>
+    <table class="table">
+      <tr><th>Create</th><td>An invitation</td></tr>
+      <tr><th>Read</th><td>Members and waiting invitations (a JOIN of memberships and users)</td></tr>
+      <tr><th>Update</th><td>A member's role</td></tr>
+      <tr><th>Delete</th><td>A membership, or an unused invitation</td></tr>
+    </table>
+
+    <h2>JavaScript</h2>
+    <p><code>public/assets/app.js</code> asks "are you sure?" before removing someone. If JavaScript is off, the page still works.</p>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>What if a member sends a POST to /members/remove by hand?</summary><p><code>require_role('owner')</code> answers with 403. Nothing changes.</p></details>
+    <details><summary>What if someone changes the hidden user_id?</summary><p>The server looks it up inside the signed-in user's workspace and checks the permission again.</p></details>
+    <details><summary>Why is the account kept after removal?</summary><p>Later, courses and tasks will remember who made them. Without the membership the person cannot sign in or see anything.</p></details>
+    <details><summary>What are 403 and 404?</summary><p>403 means "you may not". 404 means "there is no such thing".</p></details>
+    <details><summary>Why is the invitation link shown only once?</summary><p>The database holds only its hash, so we cannot show it again. We make a new one instead.</p></details>
+
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

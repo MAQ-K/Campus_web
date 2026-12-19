@@ -1,0 +1,54 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Campus - Phase 2</title><link rel="stylesheet" href="common.css"></head><body>
+
+<div class="cover">
+  <h1>Campus</h1>
+  <div class="sub">A private study hub for a university team<br>Web Engineering Project</div>
+  <h2 style="border:none;margin-top:18mm">Phase 2: Final ERD, class diagram and site map</h2>
+  <p class="small" style="margin-top:20mm">Team members: ______________________________________________<br><br>Plain PHP 8 and MySQL on XAMPP · HTML, CSS, vanilla JavaScript<br>Campus © 2026 MA.ALQERSH (owner). The diagrams were drawn from the real code and database migrations.</p>
+</div>
+
+<h2 style="margin-top:0">Contents</h2>
+<ol><li>Final ERD (all 26 tables of the real database)</li><li>Class diagram</li><li>Site map</li></ol>
+<div class="box"><b>How the final design differs from Phase 1.</b> The first ERD had 11 core tables. While building the application, 15 more tables were added, each one by a numbered migration file in <code>database/migrations/</code>: password reset and remember-me tokens, login attempts, course progress and assignees, files, phases, checklists, requirements, events, comments, activity log, announcement read marks, manager notes and Telegram reminders. The final ERD is generated from those real SQL files, so it matches the running database.</div>
+
+<div class="wide"><h2>1. Final ERD</h2><img src="/mnt/user-data/outputs/campus-web/diagrams/05_final_erd.svg" style="width:100%;height:250mm;object-fit:contain"></div>
+
+<h2>1.1 The tables in groups</h2>
+<table><tr><th style="width:38mm">Group</th><th>Tables and what they are for</th></tr>
+<tr><td>Accounts and access</td><td><b>users</b> (people), <b>workspaces</b> (the team), <b>workspace_members</b> (a person's role in the team), <b>invitations</b> (one-time invite links), <b>password_resets</b> (one-time reset links), <b>remember_tokens</b> ("keep me signed in"), <b>login_attempts</b> (counts failed sign-ins for the rate limit).</td></tr>
+<tr><td>Courses</td><td><b>semesters</b>, <b>courses</b>, <b>course_items</b> (lecture, section, assignment or extra, one table with a <code>type</code> column), <b>item_assignees</b> (who an assignment is assigned to), <b>item_progress</b> (who has studied which lecture).</td></tr>
+<tr><td>Projects</td><td><b>projects</b>, <b>project_members</b>, <b>phases</b> (ordered steps), <b>tasks</b> (to-dos with one assignee), <b>checklist_items</b> (small lines inside a task), <b>project_requirements</b> (what the instructor grades the project on).</td></tr>
+<tr><td>Communication and files</td><td><b>announcements</b>, <b>announcement_reads</b> (who has opened which one), <b>comments</b>, <b>events</b>, <b>attachments</b> (uploaded files, links and notes).</td></tr>
+<tr><td>Manager and logs</td><td><b>activity_log</b> ("Alice added Lecture 3"), <b>manager_notes</b> (private notes for managers), <b>telegram_sent</b> (which reminders were already sent).</td></tr></table>
+
+<h2>1.2 Design decisions to explain</h2>
+<table>
+<tr><th style="width:48mm">Decision</th><th>Why</th></tr>
+<tr><td><code>workspace_id</code> in almost every table</td><td>Every query adds <code>WHERE workspace_id = ?</code> with the signed-in user's workspace. A user can never read another team's data, even by guessing an id in the address. (The edges to workspaces and users are not drawn, to keep the diagram readable.)</td></tr>
+<tr><td><code>archived_at</code> instead of DELETE</td><td>"Deleting" a course, item or task only sets a date. Nothing is lost by accident, and the author of old work is kept.</td></tr>
+<tr><td>Link tables with a composite key</td><td><code>workspace_members</code>, <code>project_members</code>, <code>item_assignees</code>, <code>item_progress</code> and <code>announcement_reads</code> use two columns as the primary key. That stops the same pair being stored twice and implements many-to-many relationships.</td></tr>
+<tr><td>Polymorphic tables (dashed lines)</td><td><code>attachments</code> and <code>comments</code> point to different kinds of rows using a type column plus an id (for example <code>attachable_type = 'course_item'</code>). One table serves lectures, projects, tasks and announcements. A normal foreign key cannot do this, so the application checks it.</td></tr>
+<tr><td>Tokens stored as hashes</td><td>Invite, reset and remember-me tokens exist in plain text only inside the link or cookie. The database stores the SHA-256 hash, so a leaked database cannot be used to sign in.</td></tr>
+<tr><td>ENUM columns</td><td>Fields like <code>role</code>, <code>status</code> and <code>type</code> can only hold the listed values, which the database itself enforces.</td></tr>
+<tr><td><code>ON DELETE CASCADE / SET NULL</code></td><td>When a parent row is really removed (for example a project), its children (phases, tasks) go with it; for optional links (a task's phase) the column becomes NULL instead.</td></tr>
+<tr><td>Migrations</td><td>The database is built by 14 numbered SQL files run in order by <code>database/migrate.php</code>. A change is a new file; an old one is never edited.</td></tr></table>
+
+<div class="wide"><h2>2. Class diagram</h2><img src="/mnt/user-data/outputs/campus-web/diagrams/04_class_diagram.svg" style="width:100%;height:250mm;object-fit:contain"></div>
+
+<h2>2.1 About this class diagram</h2>
+<div class="box"><b>Important to say honestly in the discussion:</b> Campus is written with plain PHP <i>functions</i>, not with PHP classes. It has no framework. So the class diagram shows <b>logical classes</b>: a controller class groups the functions of one controller file, an entity class represents a database table and what can be done with its rows, and the "Security" class groups the helper functions in <code>app/bootstrap.php</code>. This is the usual way to model a procedural application in UML.</div>
+<ul>
+<li><b>Entities (yellow)</b> are the main tables with their important attributes. The lines between them are the relationships from the ERD with multiplicities (for example one Project has 0..* Tasks).</li>
+<li><b>Controllers (blue)</b> list the real function names from <code>app/controllers/*.php</code>, for example <code>course_save()</code>. Each one handles a page or a form. A dashed arrow means "uses".</li>
+<li><b>Security helpers (green)</b> are used by every controller: <code>require_login()</code> and <code>require_role()</code> for access control, <code>verify_csrf()</code> against forged forms, <code>e()</code> against XSS, <code>db()</code> for prepared statements, <code>can_delete()</code> / <code>can_remove()</code> for the ownership rules.</li></ul>
+
+<div class="wide"><h2>3. Site map</h2><img src="/mnt/user-data/outputs/campus-web/diagrams/06_site_map.svg" style="width:100%;height:250mm;object-fit:contain"></div>
+
+<h2>3.1 About the site map</h2>
+<ul>
+<li><b>Visitors</b> can only reach Login, Accept invite (this is where a new person registers, using the link a manager made for them) and Reset password. Every other address sends them to the login page.</li>
+<li>After a successful login everyone lands on <b>Home</b>, which links to Courses, Projects, Members, Profile, Announcements, Calendar, Events and Search.</li>
+<li>The seven pages chosen for this project are drawn in <b>blue</b>. The <b>Manager dashboard</b> is red because only the owner and admins can open it; it also opens the popups for quick actions (add content, invite, send a message).</li>
+<li>Forms for adding and editing open in a popup (a <code>&lt;dialog&gt;</code>) above the page. Without JavaScript the same forms open as normal pages.</li>
+<li>Every address is a line in one route table in <code>public/index.php</code>, for example <code>'GET /courses' => 'courses_page'</code>.</li></ul>
+</body></html>

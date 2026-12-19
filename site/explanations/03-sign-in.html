@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Step 3: Sign in · Campus</title>
+  <link rel="stylesheet" href="../public/assets/ds/tokens.css">
+  <link rel="stylesheet" href="../public/assets/ds/campus.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html">Campus · Explanations</a></header>
+  <main class="container">
+    <h1>Step 3: Sign in, sign out, invitations</h1>
+    <p class="muted">Only invited people can get in.</p>
+    <div class="callout callout-warn later"><strong>Changed later:</strong> Step 11 added the sign-in limit (5 wrong per email per computer, Step 14 added 20 per computer), and Step 17 added "change password". See <a href="walk-01-sign-in.html">the sign-in walkthrough</a>.</div>
+
+    <h2>Set it up on your computer</h2>
+    <p>In a terminal, inside the <code>site</code> folder:</p>
+<pre><code>C:\xampp\php\php.exe database\migrate.php
+C:\xampp\php\php.exe database\create_owner.php</code></pre>
+    <p>The first account is the owner. It is made in the terminal, because with invite-only registration there is nobody
+      yet to invite it. Everyone else is invited from the <a href="04-members.html">Members page</a>.</p>
+
+    <h2>The new files</h2>
+    <table class="table">
+      <tr><th><code>app/auth.php</code></th><td>Helpers: who is signed in, and form protection.</td></tr>
+      <tr><th><code>app/controllers/auth.php</code></th><td>One function for each action: show login, submit login, logout, show invite, accept invite.</td></tr>
+      <tr><th><code>views/login.php</code>, <code>views/invite.php</code></th><td>The two forms.</td></tr>
+      <tr><th><code>migrations/004</code></th><td>The <code>invitations</code> table.</td></tr>
+    </table>
+    <p>We also changed: the layout (your name and Sign out), the home page (now needs sign-in), the route table and the form styles.</p>
+
+    <h2>GET and POST</h2>
+    <p><code>GET /login</code> only <em>shows</em> the form. <code>POST /login</code> <em>receives</em> what you typed. They are two lines in the route table.</p>
+
+    <h2>What happens when you sign in</h2>
+    <ol class="flow">
+      <li><code>verify_csrf()</code> checks the form really came from our site.</li>
+      <li>We look up the user by email, with a prepared query.</li>
+      <li><code>password_verify()</code> compares what you typed with the stored hash.</li>
+      <li><code>sign_in()</code> makes a new session id and stores your user id in the session.</li>
+      <li>We <em>redirect</em> to the home page, so refreshing does not send the form again.</li>
+    </ol>
+
+    <h2>The session</h2>
+    <p>The web forgets you between pages. The server keeps a small box for each visitor (the <em>session</em>), and the browser
+      holds only its id in a cookie. We put just your user id in the box. <code>current_user()</code> reads your name and role
+      from the database each time, so a role change works at once.</p>
+<pre><code>$user = require_login();   // first line of every private page</code></pre>
+
+    <h2>Password hashing</h2>
+    <p>We never save passwords. <code>password_hash()</code> turns one into a long string that cannot be turned back.
+      If someone stole the database, they would not get the passwords.</p>
+
+    <h2>CSRF</h2>
+    <p>Another website could make your browser send a form to our site while you are signed in. To stop that, every form
+      carries a secret token that only our pages contain.</p>
+<pre><code>&lt;form method="post"&gt;
+  &lt;?= csrf_field() ?&gt;     the hidden token
+  ...
+&lt;/form&gt;
+
+verify_csrf();            // first line of every POST function</code></pre>
+
+    <h2>Invitations</h2>
+    <ol class="flow">
+      <li>A random token is made. The link contains it.</li>
+      <li>The database stores only its <em>hash</em>, so a stolen database gives no working links.</li>
+      <li>The link works once and for 7 days.</li>
+      <li>Accepting saves three things (user, membership, "used") in one <em>transaction</em>: all or nothing.</li>
+    </ol>
+
+    <h2>Questions you might be asked</h2>
+    <details><summary>Authentication or authorization?</summary><p>Authentication is "who are you?" (sign-in). Authorization is "what may you do?" (the role: owner, admin, member).</p></details>
+    <details><summary>Why one message for a wrong email and a wrong password?</summary><p>So nobody can test which emails have accounts.</p></details>
+    <details><summary>Why a new session id at sign-in?</summary><p>If someone planted or stole the old id, it becomes useless. This is called session fixation.</p></details>
+    <details><summary>Why is Sign out a button in a form, not a link?</summary><p>It changes something, so it must be a POST with a CSRF token. Otherwise another site could sign you out.</p></details>
+    <details><summary>What validation is there?</summary><p>The browser checks (<code>required</code>, <code>minlength</code>) and PHP checks again. The browser can be bypassed, so PHP is the one that counts.</p></details>
+
+    <p><a class="btn" href="index.html">All steps</a></p>
+  </main>
+  <footer class="footer">Campus · Web Engineering project</footer>
+</body>
+</html>

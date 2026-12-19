@@ -1,0 +1,43 @@
+digraph CD {
+ graph [rankdir=TB,fontname=Helvetica,fontsize=20,label="Campus - Class diagram (logical classes: Campus is written with plain PHP functions, so each class groups related functions and table rows)",labelloc=t,pad=0.4,nodesep=0.35,ranksep=0.9,splines=polyline];
+ node [shape=record,style=filled,fontname=Helvetica,fontsize=10];
+ edge [fontname=Helvetica,fontsize=9,color="#444444"];
+ User [label="{«entity»\nUser|+id: int\l+name: string\l+email: string\l-password_hash: string\l+avatar: string\l+bio: string\l+last_seen_at: datetime\l|}",fillcolor="#FFF2CC"];
+ WorkspaceMember [label="{«entity»\nWorkspaceMember|+workspace_id: int\l+user_id: int\l+role: owner \| admin \| member\l|+is_manager(): bool\l}",fillcolor="#FFF2CC"];
+ Invitation [label="{«entity»\nInvitation|+id: int\l+email: string\l+role: admin \| member\l-token_hash: char(64)\l+expires_at: datetime\l+accepted_at: datetime\l|}",fillcolor="#FFF2CC"];
+ Semester [label="{«entity»\nSemester|+id: int\l+name: string\l+is_current: bool\l|}",fillcolor="#FFF2CC"];
+ Course [label="{«entity»\nCourse|+id: int\l+code: string\l+name: string\l+instructor: string\l+color: string\l+archived_at: datetime\l|}",fillcolor="#FFF2CC"];
+ CourseItem [label="{«entity»\nCourseItem|+id: int\l+type: lecture \| section \| assignment \| extra\l+title: string\l+body_md: text\l+due_at: datetime\l+status: string\l|}",fillcolor="#FFF2CC"];
+ Project [label="{«entity»\nProject|+id: int\l+name: string\l+status: active \| on_hold \| done\l+due_on: date\l|}",fillcolor="#FFF2CC"];
+ Phase [label="{«entity»\nPhase|+id: int\l+position: int\l+name: string\l+status: string\l|}",fillcolor="#FFF2CC"];
+ Task [label="{«entity»\nTask|+id: int\l+title: string\l+status: todo \| done\l+priority: string\l+due_at: datetime\l|+is_assignee(): bool\l}",fillcolor="#FFF2CC"];
+ AuthController [label="{«controller» auth.php\nAuthController||+login_page()\l+login_submit()\l+logout_submit()\l+invite_page() / invite_submit()\l+reset_page() / reset_submit()\l}",fillcolor="#C9DAF8"];
+ DashboardController [label="{«controller» dashboard.php\nDashboardController||+dashboard_page()\l}",fillcolor="#C9DAF8"];
+ CourseController [label="{«controller» courses.php, items.php\nCourseController||+courses_page()\l+course_page()\l+course_form_page()\l+course_save()\l+course_archive()\l+item_save() / item_delete()\l}",fillcolor="#C9DAF8"];
+ ProjectController [label="{«controller» projects.php, tasks.php\nProjectController||+projects_page()\l+project_page()\l+project_save()\l+task_save()\l+task_status()\l+phase_save()\l}",fillcolor="#C9DAF8"];
+ MemberController [label="{«controller» members.php\nMemberController||+members_page()\l+member_invite()\l+member_role()\l+member_reset()\l+member_remove()\l}",fillcolor="#C9DAF8"];
+ ProfileController [label="{«controller» profile.php\nProfileController||+profile_page()\l+profile_save()\l+avatar_file()\l}",fillcolor="#C9DAF8"];
+ ManageController [label="{«controller» manage.php\nManageController||+manage_page()\l+manage_note_add()\l+notify_send()\l}",fillcolor="#C9DAF8"];
+ Security [label="{«helpers» bootstrap.php\nSecurity||+require_login(): user\l+require_role(...roles)\l+verify_csrf()\l+csrf_field()\l+e(value): string\l+db(): PDO  (prepared statements)\l+can_delete() / can_remove()\l+attempt_login(email, pw)\l}",fillcolor="#D9EAD3"];
+ User -> WorkspaceMember [arrowhead=none,taillabel="1",headlabel="0..*"];
+ Invitation -> WorkspaceMember [style=dashed,arrowhead=open,label="creates"];
+ Semester -> Course [arrowhead=none,taillabel="1",headlabel="0..*"];
+ Semester -> Project [arrowhead=none,taillabel="1",headlabel="0..*"];
+ Course -> CourseItem [arrowhead=none,taillabel="1",headlabel="0..*"];
+ Project -> Phase [arrowhead=none,taillabel="1",headlabel="0..*"];
+ Project -> Task [arrowhead=none,taillabel="1",headlabel="0..*"];
+ Phase -> Task [arrowhead=none,taillabel="0..1",headlabel="0..*"];
+ User -> Task [arrowhead=none,label="assignee",taillabel="0..1",headlabel="0..*"];
+ User -> Project [arrowhead=none,label="team (project_members)",taillabel="0..*",headlabel="0..*"];
+ User -> CourseItem [arrowhead=none,label="studied / assigned",taillabel="0..*",headlabel="0..*"];
+ AuthController -> User [style=dashed,arrowhead=open,label="uses"]; AuthController -> Invitation [style=dashed,arrowhead=open];
+ AuthController -> Security [style=dashed,arrowhead=open];
+ CourseController -> Course [style=dashed,arrowhead=open,label="CRUD"]; CourseController -> CourseItem [style=dashed,arrowhead=open];
+ ProjectController -> Project [style=dashed,arrowhead=open,label="CRUD"]; ProjectController -> Task [style=dashed,arrowhead=open]; ProjectController -> Phase [style=dashed,arrowhead=open];
+ MemberController -> WorkspaceMember [style=dashed,arrowhead=open,label="manages"]; MemberController -> Invitation [style=dashed,arrowhead=open];
+ ProfileController -> User [style=dashed,arrowhead=open,label="updates"];
+ ManageController -> Task [style=dashed,arrowhead=open,label="reads"]; ManageController -> User [style=dashed,arrowhead=open];
+ DashboardController -> Course [style=dashed,arrowhead=open,label="reads"]; DashboardController -> Project [style=dashed,arrowhead=open];
+ CourseController -> Security [style=dashed,arrowhead=open]; ProjectController -> Security [style=dashed,arrowhead=open]; MemberController -> Security [style=dashed,arrowhead=open]; ProfileController -> Security [style=dashed,arrowhead=open]; ManageController -> Security [style=dashed,arrowhead=open]; DashboardController -> Security [style=dashed,arrowhead=open];
+ { rank=same; AuthController; DashboardController; CourseController; ProjectController; MemberController; ProfileController; ManageController; }
+}
