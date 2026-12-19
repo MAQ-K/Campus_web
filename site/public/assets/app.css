@@ -129,6 +129,16 @@ a.item-main:hover strong { color: var(--accent); }
 .table td { padding: var(--space-3); border-bottom: 1px solid var(--border); vertical-align: middle; }
 .table tr:last-child td { border-bottom: 0; }
 .table .actions { justify-content: flex-end; }
+/* On a phone the members table becomes one card per person: name and role on top, then joined, then the buttons. */
+@media (max-width: 640px) {
+  .members-table tr:first-child { display: none; }
+  .members-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2) var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--border); }
+  .members-table tr:last-child { border-bottom: 0; }
+  .members-table td { padding: 0; border-bottom: 0; }
+  .members-table td:nth-child(3) { grid-column: 1 / -1; font-size: 13px; }
+  .members-table td:nth-child(4) { grid-column: 1 / -1; }
+  .members-table .actions { justify-content: flex-start; flex-wrap: wrap; }
+}
 .person { display: flex; align-items: center; gap: var(--space-3); }
 .person > span:last-child { display: flex; flex-direction: column; line-height: 1.35; }
 .person .cp-avatar { width: 40px; height: 40px; font-size: 13px; flex: none; }

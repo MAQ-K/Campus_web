@@ -19,7 +19,7 @@ $roleBadge = fn ($role) => '<span class="cp-badge' . ($role === 'member' ? '' : 
 
 <section class="panel">
   <div class="table-wrap">
-    <table class="table">
+    <table class="table members-table">
       <tr><th>Name</th><th>Role</th><th>Joined</th><?php if (is_manager($me)): ?><th><span class="cp-sr">Actions</span></th><?php endif; ?></tr>
       <?php foreach ($members as $member): ?>
         <tr>
